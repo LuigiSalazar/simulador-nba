@@ -146,7 +146,7 @@
   function mercados(g, n) {
     const ps = picksDe(g, n);
     if (!ps.length) return `<p class="sin-linea">Todavía no hay línea de DraftKings.</p>`;
-    const caja = (p) => `<div class="pk pk-${p.nivel}">
+    const caja = (p) => `<div class="pk pk-${p.nivel}">${p.nivel === "pick" ? '<i class="punto" aria-hidden="true"></i>' : ""}
         <span class="pk-et">${p.mercado}</span>
         <b>${esc(p.texto)}</b>
         <span class="pk-p"><em>${NIVEL_TXT[p.nivel]}</em> · ${pct(p.pct)}${p.nivel === "sin" ? "" : " de sims"}</span>
@@ -199,7 +199,7 @@
       <section class="dia-cab">
         ${nav}
         <h1>Partidos del día</h1>
-        <p class="sub">${d.partidos.length} ${d.partidos.length === 1 ? "partido" : "partidos"} · 10,000 simulaciones por partido · actualizado ${esc(act)}</p>
+        <p class="sub"><span class="raya"></span>${d.partidos.length} ${d.partidos.length === 1 ? "partido" : "partidos"} · actualizado ${esc(act)}</p>
         <div class="segmento" role="group" aria-label="Ordenar partidos">
           ${[["hora", "Hora"], ["prob", "Favorito"], ["spread", "Spread"], ["total", "Total"]]
             .map(([k, t]) => `<button data-orden="${k}" aria-pressed="${ESTADO.orden === k}">${t}</button>`).join("")}
@@ -666,12 +666,12 @@
         <text x="24" y="${H_C - 16}" font-size="17" font-weight="900" fill="${c.cv}" opacity=".85">◀ ${esc(g.visita.abrev)} ataca</text>
         <text x="${W_C - 24}" y="${H_C - 16}" text-anchor="end" font-size="17" font-weight="900" fill="${c.cl}" opacity=".85">${esc(g.local.abrev)} ataca ▶</text>
         <g id="marcas"></g>
-        <circle id="aro-luz" r="26" fill="none" stroke="var(--mantequilla)" stroke-width="5" opacity="0"/>
-        <circle id="anillo" r="30" fill="none" stroke="var(--mantequilla)" stroke-width="3" opacity=".9"/>
+        <circle id="aro-luz" r="26" fill="none" stroke="var(--oro)" stroke-width="5" opacity="0"/>
+        <circle id="anillo" r="30" fill="none" stroke="var(--oro)" stroke-width="2.5" opacity=".9"/>
         ${jugs("L", c.fuerteL)}${jugs("V", c.fuerteV)}
         <ellipse id="sombra" rx="12" ry="7" fill="rgba(0,0,0,.35)"/>
         <g id="balon"><circle r="12" fill="#ffb38a" stroke="#2d2547" stroke-width="2.8"/><path d="M-12 0H12M0-12V12" stroke="#2d2547" stroke-width="1.8"/></g>
-        <text id="puntos" text-anchor="middle" font-size="34" font-weight="900" fill="var(--mantequilla)" opacity="0"></text>
+        <text id="puntos" text-anchor="middle" font-size="34" font-weight="600" fill="var(--oro)" opacity="0"></text>
       </svg>
       <div class="marcador-cancha"><span class="mv">${esc(g.visita.abrev)} <b id="cv-v">0</b></span><span class="ml">${esc(g.local.abrev)} <b id="cv-l">0</b></span><span id="cv-r">1C 12:00</span></div>
       <div class="letrero" id="letrero"><small>Salto inicial</small>Empieza el partido</div>`;

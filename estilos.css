@@ -398,3 +398,100 @@ a.juego:hover { background:
 .pk-pick .pk-p em { color: var(--oro); }
 .pk-sin .pk-p em { font-weight: 500; color: var(--suave); }
 .pk-sin b { color: var(--suave); }
+
+/* =====================================================================================================
+   Identidad del logo: degradado lavanda → dorado, esquinas como las del logo, líneas finas, Inter con
+   espaciado amplio y el puntito dorado como acento.
+   ===================================================================================================== */
+:root {
+  --lavanda: #b8a6f0;
+  --oro: #e9c98b;
+  --grad: linear-gradient(135deg, #b8a6f0 0%, #e9c98b 100%);
+  --grad-suave: linear-gradient(135deg, rgba(184, 166, 240, .55), rgba(233, 201, 139, .55));
+  --oro-borde: rgba(233, 201, 139, .5);
+  --oro-fondo: rgba(233, 201, 139, .07);
+  --crema: #f4f1ea;
+  --tinta: #f1eee8;
+  --fondo: #0e0d12;
+  --capa: #141318;
+  --capa-2: #1a1920;
+  --capa-3: #222029;
+  --borde: rgba(244, 241, 234, .07);
+  --borde-2: rgba(244, 241, 234, .13);
+  --radio: 24px;     /* esquinas del logo (≈ 28 % del lado) a escala de tarjeta */
+  --radio-m: 16px;
+  --radio-s: 10px;
+  --espacio-titulo: .14em;
+  --espacio-etiqueta: .2em;
+}
+body { background-image: radial-gradient(900px 420px at 15% -160px, rgba(184, 166, 240, .08), transparent 70%),
+                         radial-gradient(900px 420px at 95% -200px, rgba(233, 201, 139, .06), transparent 70%); }
+
+/* encabezado */
+.barra { height: 64px; }
+.marca img { display: block; height: 34px; width: auto; border-radius: 0; }
+@media (min-width: 720px) { .marca img { height: 40px; } }
+.chip { border-radius: 8px; height: 26px; letter-spacing: .06em; }
+#version { text-transform: uppercase; font-size: 10.5px; letter-spacing: var(--espacio-etiqueta); color: var(--suave); }
+
+/* títulos y etiquetas con el espaciado del logo */
+h1 { font-weight: 600; text-transform: uppercase; letter-spacing: var(--espacio-titulo); font-size: 24px; color: var(--crema); }
+@media (min-width: 720px) { h1 { font-size: 30px; } }
+.sub { display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: var(--espacio-etiqueta); color: var(--suave); }
+.sub .raya { flex: none; width: 28px; height: 2px; border-radius: 2px; background: var(--oro); }
+.sec-cab h2, .plegable > summary { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: var(--espacio-titulo); color: var(--crema); }
+section .plegable > summary { font-size: 11px; color: var(--tinta-2); }
+.et, .mc-et, .pk-et, .lider-et, .cols, .centro small, .ml-linea span { letter-spacing: var(--espacio-etiqueta); }
+.fecha-txt { letter-spacing: .04em; }
+
+/* formas: tarjetas, botones y etiquetas con las esquinas del logo; líneas finas */
+.tarjeta, .juego { border-radius: var(--radio); border-width: 1px; }
+.mc, .pk, .lider, .avisos li, .letrero, .cancha-caja { border-radius: var(--radio-m); }
+.icono-btn, .fecha-txt, .segmento, .velocidades, .pestanas, .equipo-sel button, .boton { border-radius: 14px; }
+.segmento button, .velocidades button, .pestanas button { border-radius: 10px; }
+.orden button, .cats button, .tag-oro, .hora-chip { border-radius: 9px; }
+
+/* elementos activos: lavanda, con filo degradado fino como el borde del logo */
+.segmento button[aria-pressed="true"], .velocidades button[aria-pressed="true"], .pestanas button[aria-pressed="true"],
+.orden button[aria-pressed="true"], .cats button[aria-pressed="true"] {
+  color: var(--crema);
+  background: linear-gradient(var(--capa-3), var(--capa-3)) padding-box, var(--grad-suave) border-box;
+  border: 1px solid transparent; box-shadow: none;
+}
+.segmento button, .velocidades button, .pestanas button { border: 1px solid transparent; }
+.fecha-txt svg { color: var(--lavanda); }
+:focus-visible { outline-color: var(--lavanda); }
+.boton { background: var(--grad); color: #17141f; }
+.boton.sec { background: linear-gradient(var(--capa-2), var(--capa-2)) padding-box, var(--grad-suave) border-box; border: 1px solid transparent; }
+
+/* reproductor: botón con el degradado del logo */
+.play { background: var(--grad); color: #17141f; box-shadow: 0 6px 18px rgba(184, 166, 240, .18); }
+input[type=range]::-webkit-slider-thumb { background: var(--crema); box-shadow: 0 0 0 1px rgba(233, 201, 139, .6); }
+.mc-reloj { color: var(--lavanda); letter-spacing: .08em; }
+.jugadas .p { color: var(--oro); }
+.letrero { border-left-width: 2px; }
+
+/* tarjeta del partido: línea fina superior con el degradado del logo */
+.juego { border-color: var(--borde); }
+.juego::after { content: ""; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; background: var(--grad); opacity: .35; }
+a.juego:focus-visible { outline: 1px solid var(--lavanda); outline-offset: 2px; }
+.lado b { letter-spacing: .08em; }
+.marcador-g { font-weight: 300; color: var(--crema); }
+
+/* pick: dorado suave, filo degradado y el puntito dorado del logo */
+.pk { position: relative; }
+.pk-pick {
+  background: linear-gradient(160deg, rgba(233, 201, 139, .12), rgba(233, 201, 139, .03)) padding-box,
+              linear-gradient(#141318, #141318) padding-box,
+              linear-gradient(135deg, rgba(184, 166, 240, .55), rgba(233, 201, 139, .8)) border-box;
+  border: 1px solid transparent; box-shadow: 0 10px 28px rgba(233, 201, 139, .06);
+}
+.pk .punto { position: absolute; top: 11px; right: 11px; width: 6px; height: 6px; border-radius: 50%; background: var(--oro);
+  box-shadow: 0 0 10px rgba(233, 201, 139, .55); }
+.pk-pick .pk-et, .pk-pick b, .pk-pick .pk-p em { color: var(--oro); }
+.tag-oro { gap: 6px; background: var(--oro-fondo); border-color: var(--oro-borde); color: var(--oro); letter-spacing: .04em; }
+.tag-oro::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--oro); }
+.avisos li::before { background: var(--oro); }
+
+/* cancha: anillo de quien lleva el balón en dorado */
+.cancha-caja { border-color: var(--borde); }
