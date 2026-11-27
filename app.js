@@ -411,11 +411,13 @@
   }
 
   // ---------------------------------------------------------------- reproductor de la simulación
-  const PUNTOS = { anota: 1, falla: 1, libres: 1 };
+  // Todo se calcula a partir del segundo de juego T: al jugar se dibuja en cada cuadro (requestAnimationFrame) y al
+  // mover la barra se dibuja ese instante. Así el balón y los jugadores se mueven sin saltos.
+  const RESUELVE = 0.9; // fracción de la posesión en que cae el tiro (ahí cambia el marcador)
   class Reproductor {
     constructor(g, c) {
-      this.g = g; this.c = c; this.k = 0; this.vel = 1; this.T = 0; this.jugando = false; this.ultimo = null; this.iPos = -1;
-      this.porSeg = 12; // segundos de juego por segundo real a 1x (un partido dura ~4 min)
+      this.g = g; this.c = c; this.k = 0; this.vel = 1; this.T = 0; this.jugando = false; this.ultimo = null; this.iRes = null;
+      this.porSeg = 5; // segundos de juego por segundo real a 1x
       document.getElementById("play").addEventListener("click", () => (this.jugando ? this.pausa() : this.play()));
       document.getElementById("play2").addEventListener("click", () => (this.jugando ? this.pausa() : this.play()));
       document.querySelectorAll("[data-vel]").forEach((b) => b.addEventListener("click", () => {
@@ -427,19 +429,22 @@
       this.tick = this.tick.bind(this);
       this.pestana = "jugadores"; this.ladoBox = "local"; this.modoBox = "sim"; this.cat = "pts";
     }
+    fin(i) { const ps = this.sim.posesiones; return i + 1 < ps.length ? ps[i + 1].s : ps[i].s + 14; }
     cargar(k) {
       this.k = k;
       this.sim = this.g.simulaciones[k];
       const ps = this.sim.posesiones;
-      this.dur = Math.max(SEG_REG, ps.length ? ps[ps.length - 1].s + 10 : SEG_REG);
+      this.dur = ps.length ? this.fin(ps.length - 1) + 1 : SEG_REG;
       this.barra.max = this.dur;
+      this.barra.step = "any";
       const comun = this.sim.tipo === "comun";
       document.getElementById("titulo-cuartos").textContent = comun ? "El partido más común, por cuarto" : `Simulación #${(this.sim.indice + 1).toLocaleString("es-MX")}, por cuarto`;
       document.getElementById("titulo-cancha").textContent = comun ? "En la cancha · el partido más común" : `En la cancha · simulación #${(this.sim.indice + 1).toLocaleString("es-MX")}`;
       pintarCuartos(this.g, this.sim);
       pintarFlujo(this.g, this.sim, this.c, this.dur);
-      this.cancha = new Cancha(document.getElementById("cancha"), this.g, this.c);
+      this.cancha = new Cancha(document.getElementById("cancha"), this.g, this.c, this);
       pintarBox(this);
+      this.iRes = null;
       this.ir(0);
     }
     play() {
@@ -454,7 +459,10 @@
     }
     tick(ts) {
       if (!this.jugando || ESTADO.rep !== this || !document.body.contains(this.barra)) return;
-      if (this.ultimo != null) this.ir(Math.min(this.dur, this.T + ((ts - this.ultimo) / 1000) * this.porSeg * this.vel));
+      if (this.ultimo != null) {
+        const dt = Math.min(0.1, (ts - this.ultimo) / 1000); // si la pestaña estuvo oculta, no brinca
+        this.ir(Math.min(this.dur, this.T + dt * this.porSeg * this.vel));
+      }
       this.ultimo = ts;
       if (this.T >= this.dur) { this.pausa(); return; }
       requestAnimationFrame(this.tick);
@@ -462,24 +470,30 @@
     ir(T) {
       this.T = T;
       const ps = this.sim.posesiones;
-      let i = -1;
-      while (i + 1 < ps.length && ps[i + 1].s <= T) i++;
-      const m = i >= 0 ? ps[i].m : [0, 0];
-      document.getElementById("vivo-l").textContent = m[0];
-      document.getElementById("vivo-v").textContent = m[1];
-      const r = relojTexto(T, this.dur);
-      document.getElementById("reloj").textContent = `SIM · ${r}`;
-      document.getElementById("reloj2").textContent = r;
-      this.barra.value = T;
-      const marca = document.getElementById("marca-flujo");
-      if (marca) marca.setAttribute("x", (T / this.dur) * 600 - 1);
-      if (i !== this.iPos) {
-        const salto = Math.abs(i - this.iPos) > 1;
-        this.iPos = i;
-        if (i >= 0) this.cancha.mostrar(ps[i], i, salto);
-        pintarJugadas(this.g, ps, i);
-        pintarMiniBox(this.g, ps, i);
+      let c = -1;
+      while (c + 1 < ps.length && ps[c + 1].s <= T) c++;
+      let r = c - 1;
+      if (c >= 0 && T >= ps[c].s + RESUELVE * (this.fin(c) - ps[c].s)) r = c;
+      const m = r >= 0 ? ps[r].m : [0, 0];
+      const reloj = relojTexto(T, this.dur);
+      if (r !== this.iRes) {
+        this.iRes = r;
+        document.getElementById("vivo-l").textContent = m[0];
+        document.getElementById("vivo-v").textContent = m[1];
+        pintarJugadas(this.g, ps, r);
+        pintarMiniBox(this.g, ps, r);
+        this.cancha.resultado(r >= 0 ? ps[r] : null, r);
       }
+      if (reloj !== this.relojTxt) {
+        this.relojTxt = reloj;
+        document.getElementById("reloj").textContent = `SIM · ${reloj}`;
+        document.getElementById("reloj2").textContent = reloj;
+        this.cancha.reloj(reloj);
+      }
+      if (document.activeElement !== this.barra) this.barra.value = T;
+      const marca = document.getElementById("marca-flujo");
+      if (marca) marca.setAttribute("x", ((T / this.dur) * 600 - 1).toFixed(1));
+      this.cancha.dibujar(T, c);
     }
   }
 
@@ -597,102 +611,254 @@
     document.getElementById("mini-box").innerHTML = tabla("V", g.visita, g.jugadores.visita, m[1]) + tabla("L", g.local, g.jugadores.local, m[0]);
   }
 
-  // ---------------------------------------------------------------- cancha (vista desde arriba, dibujo propio)
+  // ---------------------------------------------------------------- cancha (vista desde arriba, dibujo y movimiento propios)
+  const W_C = 940, H_C = 500;
+  const suave = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  const mezcla = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  const azar = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); };
+
   class Cancha {
-    constructor(el, g, c) {
-      this.g = g; this.c = c; this.el = el;
-      const W = 940, H = 500;
-      const llave = (x0, col) => `<rect x="${x0}" y="170" width="190" height="160" fill="${col}" opacity=".55"/>`;
+    constructor(el, g, c, rep) {
+      this.g = g; this.c = c; this.el = el; this.rep = rep; this.planes = new Map();
+      const lineas = "rgba(243,238,251,.28)";
       const lado = (izq) => {
         const aro = izq ? 52.5 : 887.5, s = izq ? 1 : -1;
-        return `<path d="M${izq ? 0 : W} 30 H${aro + s * 87.5} A237.5 237.5 0 0 ${izq ? 1 : 0} ${aro + s * 87.5} 470 H${izq ? 0 : W}" fill="none" stroke="#fff" stroke-width="4"/>
-          <circle cx="${izq ? 190 : W - 190}" cy="250" r="60" fill="none" stroke="#fff" stroke-width="4"/>
-          <rect x="${izq ? 0 : W - 190}" y="170" width="190" height="160" fill="none" stroke="#fff" stroke-width="4"/>
-          <line x1="${izq ? 40 : W - 40}" x2="${izq ? 40 : W - 40}" y1="220" y2="280" stroke="#fff" stroke-width="5"/>
-          <circle cx="${aro}" cy="250" r="8" fill="none" stroke="#e9967a" stroke-width="4"/>`;
+        return `<path d="M${izq ? 0 : W_C} 30 H${aro + s * 87.5} A237.5 237.5 0 0 ${izq ? 1 : 0} ${aro + s * 87.5} 470 H${izq ? 0 : W_C}" fill="none" stroke="${lineas}" stroke-width="3"/>
+          <circle cx="${izq ? 190 : W_C - 190}" cy="250" r="60" fill="none" stroke="${lineas}" stroke-width="3"/>
+          <rect x="${izq ? 0 : W_C - 190}" y="170" width="190" height="160" fill="none" stroke="${lineas}" stroke-width="3"/>
+          <line x1="${izq ? 40 : W_C - 40}" x2="${izq ? 40 : W_C - 40}" y1="220" y2="280" stroke="rgba(243,238,251,.6)" stroke-width="5"/>
+          <circle cx="${aro}" cy="250" r="9" fill="none" stroke="#ffb38a" stroke-width="4"/>`;
       };
-      const jugs = (lado, col) => [0, 1, 2, 3, 4].map((k) => `<g class="jug" id="j-${lado}-${k}" style="transition:transform .7s ease"><circle r="17" fill="${col}" stroke="#fff" stroke-width="3"/><text text-anchor="middle" dy="5" font-size="13" font-weight="900" fill="#3b3550"></text></g>`).join("");
-      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cancha con la jugada simulada">
-        <rect width="${W}" height="${H}" fill="var(--cancha)"/>
-        ${llave(0, c.cv)}${llave(W - 190, c.cl)}
-        <rect x="4" y="4" width="${W - 8}" height="${H - 8}" fill="none" stroke="#fff" stroke-width="5" rx="6"/>
-        <line x1="${W / 2}" x2="${W / 2}" y1="4" y2="${H - 4}" stroke="#fff" stroke-width="4"/>
-        <circle cx="${W / 2}" cy="250" r="60" fill="none" stroke="#fff" stroke-width="4"/>
+      const jugs = (ld, col) => [0, 1, 2, 3, 4].map((k) => `<g id="j-${ld}-${k}"><ellipse cx="3" cy="8" rx="22" ry="16" fill="rgba(0,0,0,.3)"/><circle r="22" fill="${col}" stroke="rgba(21,18,29,.9)" stroke-width="3.5"/><text text-anchor="middle" dy="6" font-size="16" font-weight="900" fill="#2d2547"></text></g>`).join("");
+      el.innerHTML = `<svg viewBox="0 0 ${W_C} ${H_C}" role="img" aria-label="Cancha con la simulación en movimiento">
+        <defs><radialGradient id="piso" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#2e2840"/><stop offset="1" stop-color="#1c1828"/></radialGradient></defs>
+        <rect width="${W_C}" height="${H_C}" fill="url(#piso)"/>
+        <rect x="0" y="170" width="190" height="160" fill="${c.cv}" opacity=".16"/><rect x="${W_C - 190}" y="170" width="190" height="160" fill="${c.cl}" opacity=".16"/>
+        <rect x="4" y="4" width="${W_C - 8}" height="${H_C - 8}" fill="none" stroke="${lineas}" stroke-width="4" rx="6"/>
+        <line x1="${W_C / 2}" x2="${W_C / 2}" y1="4" y2="${H_C - 4}" stroke="${lineas}" stroke-width="3"/>
+        <circle cx="${W_C / 2}" cy="250" r="60" fill="none" stroke="${lineas}" stroke-width="3"/>
         ${lado(true)}${lado(false)}
+        <text x="24" y="${H_C - 16}" font-size="17" font-weight="900" fill="${c.cv}" opacity=".85">◀ ${esc(g.visita.abrev)} ataca</text>
+        <text x="${W_C - 24}" y="${H_C - 16}" text-anchor="end" font-size="17" font-weight="900" fill="${c.cl}" opacity=".85">${esc(g.local.abrev)} ataca ▶</text>
         <g id="marcas"></g>
+        <circle id="aro-luz" r="26" fill="none" stroke="var(--mantequilla)" stroke-width="5" opacity="0"/>
+        <circle id="anillo" r="30" fill="none" stroke="var(--mantequilla)" stroke-width="3" opacity=".9"/>
         ${jugs("L", c.fuerteL)}${jugs("V", c.fuerteV)}
-        <circle id="balon" r="11" fill="#f4a261" stroke="#3b3550" stroke-width="2.5" style="transition:transform .55s cubic-bezier(.3,.7,.3,1)" transform="translate(470 250)"/>
+        <ellipse id="sombra" rx="12" ry="7" fill="rgba(0,0,0,.35)"/>
+        <g id="balon"><circle r="12" fill="#ffb38a" stroke="#2d2547" stroke-width="2.8"/><path d="M-12 0H12M0-12V12" stroke="#2d2547" stroke-width="1.8"/></g>
+        <text id="puntos" text-anchor="middle" font-size="34" font-weight="900" fill="var(--mantequilla)" opacity="0"></text>
       </svg>
       <div class="marcador-cancha"><span class="mv">${esc(g.visita.abrev)} <b id="cv-v">0</b></span><span class="ml">${esc(g.local.abrev)} <b id="cv-l">0</b></span><span id="cv-r">1C 12:00</span></div>
       <div class="letrero" id="letrero"><small>Salto inicial</small>Empieza el partido</div>`;
-      this.top = {
-        L: g.jugadores.local.map((j, k) => k).sort((a, z) => g.jugadores.local[z].min - g.jugadores.local[a].min).slice(0, 5),
-        V: g.jugadores.visita.map((j, k) => k).sort((a, z) => g.jugadores.visita[z].min - g.jugadores.visita[a].min).slice(0, 5),
-      };
+      const top = (js) => js.map((j, k) => k).sort((a, z) => js[z].min - js[a].min).slice(0, 5);
+      this.top = { L: top(g.jugadores.local), V: top(g.jugadores.visita) };
+      this.nodos = {};
       ["L", "V"].forEach((ld) => this.top[ld].forEach((idx, k) => {
         const js = g.jugadores[ld === "L" ? "local" : "visita"];
-        const ap = (js[idx].corto.split(" ").pop() || "").slice(0, 3);
-        el.querySelector(`#j-${ld}-${k} text`).textContent = ap;
+        const n = el.querySelector(`#j-${ld}-${k}`);
+        n.querySelector("text").textContent = (js[idx].corto.split(" ").pop() || "").slice(0, 3);
+        this.nodos[`${ld}${k}`] = n;
       }));
-      this.formacion("L", true);
+      ["balon", "sombra", "anillo", "puntos", "aro-luz"].forEach((id) => (this[id.replace("-", "_")] = el.querySelector(`#${id}`)));
     }
-    rnd(a, b) { const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); }
-    // local ataca el aro derecho; visita el izquierdo
+
+    // ---- geometría
     aro(lado) { return lado === "L" ? [887.5, 250] : [52.5, 250]; }
-    punto(lado, tipo, i, k) {
-      const [ax, ay] = this.aro(lado), s = lado === "L" ? -1 : 1;
+    dir(lado) { return lado === "L" ? -1 : 1; } // del aro hacia el centro
+    spot(lado, tipo, i, k) {
+      const [ax, ay] = this.aro(lado), s = this.dir(lado);
       if (tipo === "libre") return [ax + s * 137, 250];
-      const ang = (this.rnd(i, k) - 0.5) * Math.PI * (tipo === 3 ? 0.92 : 0.85);
-      const r = tipo === 3 ? 250 + this.rnd(k, i) * 22 : 30 + this.rnd(k + 3, i) * 160;
-      return [ax + s * r * Math.cos(ang), Math.max(24, Math.min(476, ay + r * Math.sin(ang)))];
+      const ang = (azar(i, k) - 0.5) * Math.PI * (tipo === 3 ? 0.9 : 0.8);
+      const r = tipo === 3 ? 252 + azar(k, i) * 20 : 35 + azar(k + 3, i) * 150;
+      return [ax + s * r * Math.cos(ang), Math.max(28, Math.min(472, ay + r * Math.sin(ang)))];
     }
-    formacion(of, inicial, tirador) {
-      const de = of === "L" ? "V" : "L", [ax] = this.aro(of), s = of === "L" ? -1 : 1;
-      const base = [[250, 0], [205, -170], [205, 170], [70, -210], [70, 210]];
+    // formación en el instante T de la posesión i (-1 = salto inicial)
+    formacion(i, T) {
+      const out = { L: [], V: [] };
+      if (i < 0) {
+        const base = [[60, 0], [150, -110], [150, 110], [230, -50], [230, 60]];
+        base.forEach(([dx, dy]) => { out.L.push([470 - dx, 250 + dy]); out.V.push([470 + dx, 250 - dy]); });
+        return out;
+      }
+      const p = this.rep.sim.posesiones[i], of = p.eq, de = of === "L" ? "V" : "L";
+      const [hx] = this.aro(of), s = this.dir(of);
+      const base = [[255, 0], [210, -165], [210, 165], [48, -205], [98, 118]];
       base.forEach(([r, y], k) => {
-        const x = ax + s * r, yy = 250 + y;
-        this.mover(of, k, x, yy);
-        this.mover(de, k, x - s * 38, 250 + y * 0.82);
+        const w1 = T * 0.55 + k * 1.9 + i * 0.7, w2 = T * 0.47 + k * 2.3 + i * 0.3;
+        const o = [hx + s * (r + 16 * Math.sin(w1)), 250 + y + 18 * Math.cos(w2)];
+        out[of].push(o);
+        out[de].push([o[0] + (hx - o[0]) * 0.2 + 6 * Math.sin(w2), o[1] + (250 - o[1]) * 0.16]);
       });
-      if (tirador && !inicial) this.mover(of, tirador.k, tirador.x, tirador.y);
+      return out;
     }
-    mover(lado, k, x, y) { const n = this.el.querySelector(`#j-${lado}-${k}`); if (n) n.setAttribute("transform", `translate(${x.toFixed(0)} ${y.toFixed(0)})`); }
-    mostrar(p, i, salto) {
-      const g = this.g, of = p.eq;
-      const ultimo = p.ev[p.ev.length - 1] || ["falta", -1];
-      const tiro = p.ev.filter((e) => e[0] === "anota" || e[0] === "falla" || e[0] === "libres").pop();
-      let pos = [470, 250], tirador = null;
-      if (tiro) {
-        const tipo = tiro[0] === "libres" ? "libre" : tiro[2];
-        pos = this.punto(of, tipo, i, 1);
-        const k = this.top[of].indexOf(tiro[1]);
-        if (k >= 0) tirador = { k, x: pos[0], y: pos[1] };
+    // qué pasa en la posesión i: quién lleva el balón, tiros, rebotes y pérdida
+    plan(i) {
+      if (this.planes.has(i)) return this.planes.get(i);
+      const p = this.rep.sim.posesiones[i], of = p.eq, de = of === "L" ? "V" : "L";
+      const idx = (ld, j) => this.top[ld].indexOf(j);
+      const pases = [0, 1 + Math.floor(azar(i, 1) * 4), 1 + Math.floor(azar(i, 2) * 4)];
+      const tiros = [];
+      let perdida = null;
+      p.ev.forEach((e, n) => {
+        if (e[0] === "anota" || e[0] === "falla") {
+          const sig = p.ev[n + 1] || [];
+          tiros.push({ tipo: e[2], k: idx(of, e[1]), hecho: e[0] === "anota", spot: this.spot(of, e[2], i, n),
+            rebote: e[0] === "falla" ? (sig[0] === "reb_of" ? { lado: of, k: idx(of, sig[1]) } : sig[0] === "reb_def" ? { lado: de, k: idx(de, sig[1]) } : { lado: de, k: -1 }) : null });
+        } else if (e[0] === "libres") {
+          for (let t = 0; t < e[2]; t++) tiros.push({ tipo: "libre", k: idx(of, e[1]), hecho: t < e[3], spot: this.spot(of, "libre", i, n), libre: true, ultimo: t === e[2] - 1 });
+        } else if (e[0] === "perdida") perdida = { k: idx(de, e[2]) };
+      });
+      const pl = { of, de, pases, tiros, perdida, pts: p.m[0] + p.m[1] - (i > 0 ? this.rep.sim.posesiones[i - 1].m[0] + this.rep.sim.posesiones[i - 1].m[1] : 0) };
+      this.planes.set(i, pl);
+      return pl;
+    }
+    // tramos de la posesión i (fracciones de 0 a 1)
+    tramos(i) {
+      const pl = this.plan(i);
+      const uS = pl.tiros.length || pl.perdida ? 0.62 : 0.86;
+      return { uS, seg: pl.tiros.length ? (RESUELVE - uS) / pl.tiros.length : 0 };
+    }
+    // movimientos propios de la jugada: el tirador va a su lugar (y ahí se queda) y quien rebotea va al aro
+    ajustes(i, u, pos) {
+      const pl = this.plan(i), { uS, seg } = this.tramos(i), aro = this.aro(pl.of);
+      pl.tiros.forEach((t, j) => {
+        const k = t.k >= 0 ? t.k : pl.pases[pl.pases.length - 1];
+        const ini = uS + j * seg - 0.5 * seg - (j === 0 ? 0.08 : 0);
+        const f = suave((u - ini) / (0.8 * seg + (j === 0 ? 0.08 : 0)));
+        if (f > 0) pos[pl.of][k] = mezcla(pos[pl.of][k], t.spot, f);
+      });
+      const ult = pl.tiros[pl.tiros.length - 1];
+      if (ult && ult.rebote && ult.rebote.k >= 0) {
+        const r = ult.rebote, f = suave((u - (RESUELVE - seg * 0.5)) / (seg * 0.5 + 0.02));
+        if (f > 0) pos[r.lado][r.k] = mezcla(pos[r.lado][r.k], [aro[0] + this.dir(pl.of) * 55, 250 + (r.k - 2) * 28], f);
       }
-      this.formacion(of, false, tirador);
-      const balon = this.el.querySelector("#balon");
-      const final = tiro && (tiro[0] === "anota" || (tiro[0] === "libres" && tiro[3] > 0)) ? this.aro(of) : pos;
-      balon.setAttribute("transform", `translate(${pos[0].toFixed(0)} ${pos[1].toFixed(0)})`);
-      clearTimeout(this.t1);
-      if (!salto) this.t1 = setTimeout(() => balon.setAttribute("transform", `translate(${final[0]} ${final[1]})`), 380);
-      if (tiro && tiro[0] !== "libres") {
-        const marcas = this.el.querySelector("#marcas");
-        const col = of === "L" ? this.c.fuerteL : this.c.fuerteV;
-        const hecho = tiro[0] === "anota";
-        marcas.insertAdjacentHTML("beforeend", hecho
-          ? `<circle cx="${pos[0].toFixed(0)}" cy="${pos[1].toFixed(0)}" r="9" fill="${col}" stroke="#3b3550" stroke-width="2" opacity=".9"/>`
-          : `<g transform="translate(${pos[0].toFixed(0)} ${pos[1].toFixed(0)})" stroke="#3b3550" stroke-width="3" opacity=".55"><line x1="-7" y1="-7" x2="7" y2="7"/><line x1="-7" y1="7" x2="7" y2="-7"/></g>`);
-        while (marcas.childNodes.length > 14) marcas.removeChild(marcas.firstChild);
-        [...marcas.childNodes].forEach((n, k, arr) => n.setAttribute("opacity", (0.25 + 0.65 * (k + 1) / arr.length).toFixed(2)));
+      if (pl.perdida && pl.perdida.k >= 0) { // quien roba va hacia el balón
+        const f = suave((u - uS) / (0.94 - uS)) * 0.5;
+        const a = pos[pl.of][pl.pases[pl.pases.length - 1]];
+        if (f > 0) pos[pl.de][pl.perdida.k] = mezcla(pos[pl.de][pl.perdida.k], a, f);
       }
-      this.el.querySelector("#cv-l").textContent = p.m[0];
-      this.el.querySelector("#cv-v").textContent = p.m[1];
-      this.el.querySelector("#cv-r").textContent = relojTexto(p.s, 1e9);
-      const t = textos(g, p);
-      const principal = t[t.length - 1] || "";
+      return pos;
+    }
+    // dónde quedan todos al terminar la posesión i (punto de partida de la siguiente)
+    finales(i) {
+      if (i < 0) return this.formacion(-1, 0);
+      const clave = `f${i}`;
+      if (this.planes.has(clave)) return this.planes.get(clave);
+      const f = this.formacion(i, this.rep.fin(i));
+      const pos = { L: f.L.map((q) => q.slice()), V: f.V.map((q) => q.slice()) };
+      this.ajustes(i, 1, pos);
+      this.planes.set(clave, pos);
+      return pos;
+    }
+    // posiciones de jugadores y balón en el instante T (posesión en juego c)
+    estado(T, c) {
+      const rep = this.rep;
+      if (c < 0) return { pos: this.formacion(-1, T), balon: [470, 250], alto: 0, dueno: null };
+      const p = rep.sim.posesiones[c], t0 = p.s, t1 = rep.fin(c), u = Math.max(0, Math.min(1, (T - t0) / (t1 - t0)));
+      const pl = this.plan(c), of = pl.of, de = pl.de, aro = this.aro(of);
+      const antes = this.finales(c - 1), ahora = this.formacion(c, T), fT = suave(u / 0.4);
+      const pos = { L: [], V: [] };
+      ["L", "V"].forEach((ld) => { for (let k = 0; k < 5; k++) pos[ld].push(mezcla(antes[ld][k], ahora[ld][k], fT)); });
+      this.ajustes(c, u, pos);
+      const llevar = (k) => { const q = pos[of][Math.max(0, k)]; return [q[0] - this.dir(of) * 13, q[1] + 7]; };
+      const { uS, seg } = this.tramos(c);
+      const ultimoPase = pl.pases[pl.pases.length - 1];
+      let balon, alto = 0, dueno = null;
+      if (u < 0.2) balon = mezcla(this.balonFinal(c - 1), llevar(0), suave(u / 0.2));
+      else if (u < 0.4) { balon = llevar(0); dueno = { lado: of, k: 0 }; }
+      else if (u < uS) { // pases
+        const n = pl.pases.length, s2 = (uS - 0.4) / n, m = Math.min(n - 1, Math.floor((u - 0.4) / s2));
+        const v = (u - 0.4 - m * s2) / s2, a = pl.pases[m], b = pl.pases[Math.min(n - 1, m + 1)];
+        if (v > 0.5 && m < n - 1 && a !== b) { const f = (v - 0.5) / 0.5; balon = mezcla(llevar(a), llevar(b), suave(f)); alto = Math.sin(Math.PI * f) * 10; }
+        else { balon = llevar(a); dueno = { lado: of, k: a }; }
+      } else if (pl.perdida) {
+        const v = suave((u - uS) / (0.94 - uS));
+        const dest = pl.perdida.k >= 0 ? [pos[de][pl.perdida.k][0] + this.dir(de) * 13, pos[de][pl.perdida.k][1] + 7] : [470 + 40 * this.dir(of), 478];
+        balon = mezcla(llevar(ultimoPase), dest, v);
+        if (v >= 1 && pl.perdida.k >= 0) dueno = { lado: de, k: pl.perdida.k };
+      } else if (pl.tiros.length && u < RESUELVE) {
+        const n = pl.tiros.length, j = Math.min(n - 1, Math.floor((u - uS) / seg)), v = Math.min(1, (u - uS - j * seg) / seg);
+        const t = pl.tiros[j], k = t.k >= 0 ? t.k : ultimoPase;
+        const mano = [pos[of][k][0], pos[of][k][1] - 4];
+        if (v < 0.35) {
+          const desde = j === 0 ? llevar(ultimoPase) : aro;
+          const f = suave(v / 0.35);
+          balon = mezcla(desde, mano, f); alto = j === 0 ? Math.sin(Math.PI * f) * 8 : Math.sin(Math.PI * f) * 24;
+          if (f > 0.95) dueno = { lado: of, k };
+        } else { const f = (v - 0.35) / 0.65; balon = mezcla(mano, aro, suave(f)); alto = Math.sin(Math.PI * f) * (t.libre ? 45 : 70); }
+      } else if (pl.tiros.length) { // desenlace del último tiro
+        const v = suave((u - RESUELVE) / (1 - RESUELVE)), ult = pl.tiros[pl.tiros.length - 1];
+        const dest = this.balonFinal(c);
+        balon = mezcla(aro, dest, v);
+        alto = ult.hecho ? 0 : Math.sin(Math.PI * v) * 22;
+        if (!ult.hecho && ult.rebote && ult.rebote.k >= 0 && v > 0.9) dueno = ult.rebote;
+      } else { balon = llevar(ultimoPase); dueno = { lado: of, k: ultimoPase }; }
+      return { pos, balon, alto, dueno };
+    }
+    balonFinal(i) { // dónde queda el balón al terminar la posesión i
+      if (i < 0) return [470, 250];
+      const pl = this.plan(i), aro = this.aro(pl.of), fin = this.finales(i);
+      const ult = pl.tiros[pl.tiros.length - 1];
+      if (pl.perdida) return pl.perdida.k >= 0 ? [fin[pl.de][pl.perdida.k][0] + this.dir(pl.de) * 13, fin[pl.de][pl.perdida.k][1] + 7] : [470 + 40 * this.dir(pl.of), 478];
+      if (!ult) { const q = fin[pl.of][pl.pases[pl.pases.length - 1]]; return [q[0] - this.dir(pl.of) * 13, q[1] + 7]; }
+      if (ult.hecho) return [aro[0] + this.dir(pl.of) * 18, 262];
+      if (ult.rebote && ult.rebote.k >= 0) { const q = fin[ult.rebote.lado][ult.rebote.k]; return [q[0], q[1] + 7]; }
+      return [aro[0] + this.dir(pl.of) * 60, 250];
+    }
+    dibujar(T, c) {
+      const e = this.estado(T, c);
+      ["L", "V"].forEach((ld) => e.pos[ld].forEach((q, k) => this.nodos[`${ld}${k}`].setAttribute("transform", `translate(${q[0].toFixed(1)} ${q[1].toFixed(1)})`)));
+      const radio = 1 + e.alto / 120;
+      this.balon.setAttribute("transform", `translate(${e.balon[0].toFixed(1)} ${(e.balon[1] - e.alto).toFixed(1)}) scale(${radio.toFixed(3)})`);
+      this.sombra.setAttribute("transform", `translate(${e.balon[0].toFixed(1)} ${(e.balon[1] + 8).toFixed(1)}) scale(${(1 - e.alto / 200).toFixed(3)})`);
+      if (e.dueno && e.dueno.k >= 0) {
+        const q = e.pos[e.dueno.lado][e.dueno.k];
+        this.anillo.setAttribute("opacity", ".9");
+        this.anillo.setAttribute("cx", q[0].toFixed(1)); this.anillo.setAttribute("cy", q[1].toFixed(1));
+      } else this.anillo.setAttribute("opacity", "0");
+      // "+2" / "+3" y destello del aro cuando cae la canasta
+      let txt = "", op = 0, donde = null, quien = "L";
+      for (const i of [c, c - 1]) {
+        if (i < 0) continue;
+        const p = this.rep.sim.posesiones[i], aterriza = p.s + RESUELVE * (this.rep.fin(i) - p.s), pl = this.plan(i);
+        const dt = T - aterriza;
+        if (pl.pts > 0 && dt >= 0 && dt < 3) { txt = `+${pl.pts}`; op = 1 - dt / 3; donde = this.aro(pl.of); quien = pl.of; break; }
+      }
+      if (donde) {
+        this.puntos.textContent = txt;
+        this.puntos.setAttribute("x", donde[0] + this.dir(quien) * 70);
+        this.puntos.setAttribute("y", (205 - (1 - op) * 30).toFixed(1));
+        this.aro_luz.setAttribute("cx", donde[0]); this.aro_luz.setAttribute("cy", 250);
+      }
+      this.puntos.setAttribute("opacity", op.toFixed(2));
+      this.aro_luz.setAttribute("opacity", (op * 0.8).toFixed(2));
+    }
+    reloj(t) { this.el.querySelector("#cv-r").textContent = t; }
+    resultado(p, i) { // al caer cada jugada: letrero, marcador de la cancha y marca del tiro
+      const g = this.g;
+      this.el.querySelector("#cv-l").textContent = p ? p.m[0] : 0;
+      this.el.querySelector("#cv-v").textContent = p ? p.m[1] : 0;
       const let_ = this.el.querySelector("#letrero");
-      let_.style.borderLeftColor = of === "L" ? this.c.fuerteL : this.c.fuerteV;
+      if (!p) { let_.innerHTML = "<small>Salto inicial</small>Empieza el partido"; return; }
+      const of = p.eq, pl = this.plan(i);
+      const marcas = this.el.querySelector("#marcas");
+      marcas.innerHTML = "";
+      // marcas de los últimos tiros (hasta 14)
+      const ps = this.rep.sim.posesiones;
+      const lista = [];
+      for (let k = i; k >= 0 && lista.length < 14; k--) this.plan(k).tiros.filter((t) => !t.libre).forEach((t) => lista.push([t, this.plan(k).of]));
+      lista.reverse().forEach(([t, ld], n) => {
+        const col = ld === "L" ? this.c.fuerteL : this.c.fuerteV, o = (0.2 + 0.6 * (n + 1) / lista.length).toFixed(2);
+        marcas.insertAdjacentHTML("beforeend", t.hecho
+          ? `<circle cx="${t.spot[0].toFixed(0)}" cy="${t.spot[1].toFixed(0)}" r="8" fill="${col}" opacity="${o}"/>`
+          : `<g transform="translate(${t.spot[0].toFixed(0)} ${t.spot[1].toFixed(0)})" stroke="${col}" stroke-width="3" opacity="${o}"><line x1="-6" y1="-6" x2="6" y2="6"/><line x1="-6" y1="6" x2="6" y2="-6"/></g>`);
+      });
+      void ps;
+      const t = textos(g, p), principal = t[t.length - 1] || "";
+      const ultimo = p.ev[p.ev.length - 1] || ["falta"];
       const tipoTxt = { anota: "Canasta", falla: "Tiro fallado", libres: "Tiros libres", perdida: "Pérdida", falta: "Falta", reb_def: "Rebote", reb_of: "Rebote ofensivo", reb_equipo: "Rebote" }[ultimo[0]] || "Jugada";
-      let_.innerHTML = `<small>${esc(tipoTxt)} · ${esc(of === "L" ? g.local.abrev : g.visita.abrev)}</small>${esc(principal.charAt(0).toUpperCase() + principal.slice(1))}`;
+      let_.style.borderLeftColor = of === "L" ? this.c.fuerteL : this.c.fuerteV;
+      let_.innerHTML = `<small>${esc(tipoTxt)} · ${esc(of === "L" ? g.local.abrev : g.visita.abrev)}${pl.pts ? ` · +${pl.pts}` : ""}</small>${esc(principal.charAt(0).toUpperCase() + principal.slice(1))}`;
     }
   }
 
@@ -788,5 +954,4 @@
   window.addEventListener("hashchange", ruta);
   ruta();
   setInterval(revisar, 45000);
-  void PUNTOS;
 })();
