@@ -1,0 +1,1 @@
+window.SIMULADOR_FECHAS=["2026-11-27"];
