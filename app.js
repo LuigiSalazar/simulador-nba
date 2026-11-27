@@ -129,18 +129,32 @@
   const logo = (eq, tam = 36) => `<span class="logo" style="--t:${tam}px"><img src="${esc(logoURL(eq))}" data-normal="${esc(logoURL(eq, false))}"
     alt="" width="${tam}" height="${tam}" decoding="async" onerror="logoFallo(this)"><span class="logo-txt">${esc(eq.abrev)}</span></span>`;
 
+  // niveles (mismos umbrales que modelo/picks_pagina.py): Pick ≥ 60 % de simulaciones, Ligero 55-59 %, Sin ventaja < 55 %
+  const nivelDe = (p) => { const r = Math.round(100 * p); return r >= 60 ? "pick" : r >= 55 ? "ligero" : "sin"; };
+  const NIVEL_TXT = { pick: "Pick", ligero: "Ligero", sin: "Sin ventaja" };
+  function picksDe(g, n) {
+    if (!n || !n.spread) return [];
+    const out = [];
+    const sp = n.spread, por = Math.round(Math.abs(n.margen));
+    const fav = n.margen >= 0 ? g.local.abrev : g.visita.abrev;
+    out.push({ mercado: "Spread", nivel: nivelDe(sp.pct), texto: textoSpread(g, sp.lado, sp.linea), pct: sp.pct,
+      tenemos: por ? `Tenemos ${fav} por ${por}` : "Tenemos un partido parejo" });
+    if (n.tot) out.push({ mercado: "Total", nivel: nivelDe(n.tot.pct), texto: `${n.tot.lado === "Over" ? "Altas" : "Bajas"} ${linea(n.tot.linea)}`,
+      pct: n.tot.pct, tenemos: `Tenemos ${Math.round(n.total)}` });
+    return out;
+  }
   function mercados(g, n) {
-    if (!n || !n.spread) return `<p class="sin-linea">Todavía no hay línea de DraftKings.</p>`;
-    const sp = n.spread, tt = n.tot, pm = mercadoGanador(g);
-    const favL = g.prob_local >= 0.5;
-    const eqF = favL ? g.local : g.visita, pF = favL ? g.prob_local : 1 - g.prob_local;
-    const mlF = g.linea ? (favL ? g.linea.ml_local : g.linea.ml_visita) : null;
-    const celda = (et, valor, p, extra, fuerte) => `<div class="mc${fuerte ? " fuerte" : ""}"><span class="mc-et">${et}</span><b>${valor}</b><span class="mc-p">${p}${extra ? ` <em>${extra}</em>` : ""}</span></div>`;
-    return `<div class="mercados">
-      ${celda("Spread", esc(textoSpread(g, sp.lado, sp.linea)), pct(sp.pct), "sims", sp.pct >= 0.58)}
-      ${tt ? celda("Total", `${tt.lado === "Over" ? "Altas" : "Bajas"} ${linea(tt.linea)}`, pct(tt.pct), "sims", tt.pct >= 0.58) : ""}
-      ${celda("Ganador", `${esc(eqF.abrev)} ${mlF != null ? momioTxt(mlF) : ""}`, pct(pF), "sims", pm != null && Math.abs(pF - (favL ? pm : 1 - pm)) >= 0.06)}
-    </div>`;
+    const ps = picksDe(g, n);
+    if (!ps.length) return `<p class="sin-linea">Todavía no hay línea de DraftKings.</p>`;
+    const caja = (p) => `<div class="pk pk-${p.nivel}">
+        <span class="pk-et">${p.mercado}</span>
+        <b>${esc(p.texto)}</b>
+        <span class="pk-p"><em>${NIVEL_TXT[p.nivel]}</em> · ${pct(p.pct)}${p.nivel === "sin" ? "" : " de sims"}</span>
+        <span class="pk-t">${esc(p.tenemos)}</span>
+      </div>`;
+    const ml = g.linea && g.linea.ml_local != null
+      ? `<p class="ml-linea"><span>Ganador · DraftKings</span><b>${esc(g.visita.abrev)} ${momioTxt(g.linea.ml_visita)}</b><b>${esc(g.local.abrev)} ${momioTxt(g.linea.ml_local)}</b></p>` : "";
+    return `<div class="picks2">${ps.map(caja).join("")}</div>${ml}`;
   }
   function estadoChip(g) {
     if (g.estado === "post") return `<span class="chip">Terminado</span>`;
@@ -200,33 +214,32 @@
     $app.querySelectorAll("[data-orden]").forEach((b) => b.addEventListener("click", () => { ESTADO.orden = b.dataset.orden; vistaDia(f); }));
   }
 
-  function filaEquipo(g, lado, n) {
-    const eq = g[lado], esL = lado === "local";
-    const p = n ? (esL ? g.prob_local : 1 - g.prob_local) : null;
-    const pts = g.sin_simular ? (g.real || {})[lado] : (esL ? g.comun.home : g.comun.away);
-    const fav = p != null && p >= 0.5;
-    return `<div class="fila-eq${fav ? " fav" : ""}">
-      ${logo(eq, 34)}
-      <span class="eq-nom"><b>${esc(eq.nombre)}</b><small>${esc(eq.abrev)}${eq.record ? ` · ${esc(eq.record)}` : ""}${esL ? " · local" : ""}</small></span>
-      <span class="eq-pct">${p != null ? pct(p) : ""}</span>
-      <span class="eq-pts">${pts ?? ""}</span>
-    </div>`;
+  function rgba(hex, a) {
+    const h = /^[0-9a-f]{6}$/i.test(hex || "") ? hex : "8c8a9a";
+    return `rgba(${[0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",")},${a})`;
   }
   function tarjetaPartido(g, n, f) {
     const c = colores(g);
-    const cab = `<div class="juego-top"><span class="hora">${esc(hora(g.inicio_utc))}</span>${estadoChip(g)}</div>`;
+    const estilo = `--cl:${c.fuerteL};--cv:${c.fuerteV};--gl:${rgba(g.local.color, 0.2)};--gv:${rgba(g.visita.color, 0.2)}`;
+    const ps = picksDe(g, n).filter((p) => p.nivel === "pick");
+    const etiquetas = ps.map((p) => `<span class="tag-oro">${esc(p.texto)}</span>`).join("");
+    const lado = (eq, der) => `<div class="lado${der ? " der" : ""}">${logo(eq, 44)}<b>${esc(eq.abrev)}</b><small>${esc(eq.nombre)}</small></div>`;
+    const top = `<div class="juego-top"><span class="chip hora-chip">${esc(hora(g.inicio_utc))}</span><span class="etiquetas">${estadoChip(g)}${etiquetas}</span></div>`;
     if (!n) {
-      return `<div class="juego sin">${cab}
-        <div class="cols"><span></span><span>Marcador</span></div>
-        ${filaEquipo(g, "visita", null)}${filaEquipo(g, "local", null)}
-        <p class="nota">${esc(g.sin_simular || "Sin simulación.")}</p></div>`;
+      const r = g.real || {};
+      return `<div class="juego sin" style="${estilo}">${top}
+        <div class="duelo">${lado(g.visita)}<div class="centro"><div class="marcador-g"><span>${esc(r.visita ?? "–")}</span><span>${esc(r.local ?? "–")}</span></div><small>${esc(g.estado_texto || "")}</small></div>${lado(g.local, true)}</div>
+        <p class="nota centro">${esc(g.sin_simular || "Sin simulación.")}</p></div>`;
     }
-    const pv = 1 - g.prob_local;
-    return `<a class="juego" href="#/p/${esc(f)}/${esc(g.evento)}" style="--cl:${c.fuerteL};--cv:${c.fuerteV}">
-      ${cab}
-      <div class="cols"><span></span><span>Gana</span><span>Más común</span></div>
-      ${filaEquipo(g, "visita", n)}${filaEquipo(g, "local", n)}
-      <div class="barra-p" aria-hidden="true"><i style="flex:${pv.toFixed(3)};background:var(--cv)"></i><i style="flex:${g.prob_local.toFixed(3)};background:var(--cl)"></i></div>
+    const pv = 1 - g.prob_local, ganaL = g.comun.home > g.comun.away;
+    return `<a class="juego" href="#/p/${esc(f)}/${esc(g.evento)}" style="${estilo}">
+      ${top}
+      <div class="duelo">
+        ${lado(g.visita)}
+        <div class="centro"><div class="marcador-g"><span class="${ganaL ? "pierde" : ""}">${g.comun.away}</span><span class="${ganaL ? "" : "pierde"}">${g.comun.home}</span></div><small>Marcador más común</small></div>
+        ${lado(g.local, true)}
+      </div>
+      <div class="prob"><span>${pct(pv)}</span><div class="barra-p" aria-label="Probabilidad de ganar"><i style="flex:${pv.toFixed(3)};background:var(--cv)"></i><i style="flex:${g.prob_local.toFixed(3)};background:var(--cl)"></i></div><span>${pct(g.prob_local)}</span></div>
       ${mercados(g, n)}
       ${g.real && g.estado === "post" ? `<p class="real">Final real · ${esc(g.visita.abrev)} ${esc(g.real.visita)} – ${esc(g.real.local)} ${esc(g.local.abrev)}</p>` : ""}
     </a>`;

@@ -15,6 +15,9 @@
   --durazno: #f0c3a8;
   --rosa: #e9b4c6;
   --mantequilla: #efe2a8;
+  --oro: #e2c48c;
+  --oro-borde: rgba(226, 196, 140, .42);
+  --oro-fondo: rgba(226, 196, 140, .075);
   --cl: #b8a9f2;
   --cv: #f0c3a8;
   --radio: 18px;
@@ -343,3 +346,55 @@ section .plegable > summary { font-size: 13.5px; color: var(--tinta-2); }
 }
 @media (hover: none) { a.juego:hover { background: var(--capa); border-color: var(--borde); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- tarjeta de partido (v3): marcador al centro, degradado de los equipos, picks ---------- */
+.rejilla { gap: 18px; }
+.juego {
+  border-radius: 22px; padding: 16px 16px 16px;
+  background:
+    linear-gradient(115deg, var(--gv) 0%, transparent 42%, transparent 58%, var(--gl) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, .02), transparent 40%), var(--capa);
+}
+.juego::before { display: none; }
+a.juego:hover { background:
+    linear-gradient(115deg, var(--gv) 0%, transparent 42%, transparent 58%, var(--gl) 100%), var(--capa-2); }
+@media (hover: none) { a.juego:hover { background:
+    linear-gradient(115deg, var(--gv) 0%, transparent 42%, transparent 58%, var(--gl) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, .02), transparent 40%), var(--capa); } }
+.juego-top { margin-bottom: 12px; }
+.hora-chip { background: rgba(13, 12, 17, .45); }
+.etiquetas { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.tag-oro { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  color: var(--oro); background: var(--oro-fondo); border: 1px solid var(--oro-borde); white-space: nowrap; }
+.duelo { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.lado { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.lado.der { justify-items: end; text-align: right; }
+.lado .logo { margin-bottom: 4px; }
+.lado b { font-size: 17px; font-weight: 600; letter-spacing: .01em; }
+.lado small { font-size: 12px; color: var(--suave); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.centro { text-align: center; }
+.marcador-g { display: flex; align-items: baseline; justify-content: center; gap: 12px; font-size: 40px; font-weight: 300; letter-spacing: -.035em; line-height: 1; }
+.marcador-g span { color: var(--tinta); }
+.marcador-g .pierde { color: var(--suave); }
+.centro small { display: block; margin-top: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--suave); }
+.prob { display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; align-items: center; gap: 10px; margin: 16px 0 14px; font-size: 13px; color: var(--tinta-2); }
+.prob span:last-child { text-align: right; }
+.prob .barra-p { margin: 0; height: 5px; }
+.picks2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.pk { display: grid; gap: 1px; padding: 11px 12px; border-radius: 14px; background: rgba(13, 12, 17, .38); border: 1px solid var(--borde); min-width: 0; }
+.pk-et { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
+.pk b { font-size: 15px; font-weight: 600; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-p { font-size: 12px; color: var(--tinta-2); }
+.pk-t { font-size: 12px; color: var(--suave); margin-top: 2px; }
+.pk-pick { background: linear-gradient(160deg, rgba(226, 196, 140, .13), rgba(226, 196, 140, .04)); border-color: var(--oro-borde); box-shadow: 0 0 0 1px rgba(226, 196, 140, .06), 0 8px 24px rgba(226, 196, 140, .06); }
+.pk-pick .pk-et, .pk-pick b { color: var(--oro); }
+.pk-sin b { color: var(--tinta-2); font-weight: 500; }
+.ml-linea { display: flex; align-items: center; gap: 12px; margin: 10px 2px 0; font-size: 12.5px; color: var(--suave); }
+.ml-linea span { margin-right: auto; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
+.ml-linea b { font-weight: 500; color: var(--tinta-2); }
+.area-clave .picks2 { margin-top: 14px; }
+@media (min-width: 720px) { .marcador-g { font-size: 44px; } }
+.pk-p em { font-style: normal; font-weight: 600; color: var(--tinta); }
+.pk-pick .pk-p em { color: var(--oro); }
+.pk-sin .pk-p em { font-weight: 500; color: var(--suave); }
+.pk-sin b { color: var(--suave); }
