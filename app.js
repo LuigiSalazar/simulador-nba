@@ -108,142 +108,139 @@
     return c.sort((a, b) => b.pct - a.pct)[0] || null;
   }
 
+  // ---------------------------------------------------------------- piezas visuales
+  const ICONO = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+    pausa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5h3v14h-3zM13.5 5h3v14h-3z" fill="currentColor"/></svg>',
+    atras: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sig: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    otra: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11l-3-3M20 17H9l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 10h16M9 3.5v4M15 3.5v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  };
+  // logos de ESPN (gratis): versión para fondo oscuro, tamaño chico; si falla, la normal; si falla, la abreviatura
+  function logoURL(eq, oscuro = true) {
+    const slug = String(eq.espn || eq.abrev || "").toLowerCase();
+    return `https://a.espncdn.com/combiner/i?img=/i/teamlogos/nba/${oscuro ? "500-dark" : "500"}/${slug}.png&h=96&w=96`;
+  }
+  window.logoFallo = (img) => {
+    if (!img.dataset.paso) { img.dataset.paso = "1"; img.src = img.dataset.normal; return; }
+    img.parentElement.classList.add("sin-img");
+  };
+  const logo = (eq, tam = 36) => `<span class="logo" style="--t:${tam}px"><img src="${esc(logoURL(eq))}" data-normal="${esc(logoURL(eq, false))}"
+    alt="" width="${tam}" height="${tam}" decoding="async" onerror="logoFallo(this)"><span class="logo-txt">${esc(eq.abrev)}</span></span>`;
+
+  function mercados(g, n) {
+    if (!n || !n.spread) return `<p class="sin-linea">Todavía no hay línea de DraftKings.</p>`;
+    const sp = n.spread, tt = n.tot, pm = mercadoGanador(g);
+    const favL = g.prob_local >= 0.5;
+    const eqF = favL ? g.local : g.visita, pF = favL ? g.prob_local : 1 - g.prob_local;
+    const mlF = g.linea ? (favL ? g.linea.ml_local : g.linea.ml_visita) : null;
+    const celda = (et, valor, p, extra, fuerte) => `<div class="mc${fuerte ? " fuerte" : ""}"><span class="mc-et">${et}</span><b>${valor}</b><span class="mc-p">${p}${extra ? ` <em>${extra}</em>` : ""}</span></div>`;
+    return `<div class="mercados">
+      ${celda("Spread", esc(textoSpread(g, sp.lado, sp.linea)), pct(sp.pct), "sims", sp.pct >= 0.58)}
+      ${tt ? celda("Total", `${tt.lado === "Over" ? "Altas" : "Bajas"} ${linea(tt.linea)}`, pct(tt.pct), "sims", tt.pct >= 0.58) : ""}
+      ${celda("Ganador", `${esc(eqF.abrev)} ${mlF != null ? momioTxt(mlF) : ""}`, pct(pF), "sims", pm != null && Math.abs(pF - (favL ? pm : 1 - pm)) >= 0.06)}
+    </div>`;
+  }
+  function estadoChip(g) {
+    if (g.estado === "post") return `<span class="chip">Terminado</span>`;
+    if (g.estado === "in") return `<span class="chip chip-vivo"><i></i>En juego</span>`;
+    return "";
+  }
+
   // ---------------------------------------------------------------- inicio: partidos del día
   async function vistaDia(f) {
     const fs = fechas();
-    if (!fs.length) { $app.innerHTML = `<p class="vacio">Todavía no hay simulaciones. Corre <b>Simular hoy</b> y vuelve a abrir la página.</p>`; return; }
+    if (!fs.length) return estadoVacio("Aún no hay simulaciones", "En cuanto el simulador corra, aquí verás los partidos del día.");
     f = f || fechaInicial();
     ESTADO.fecha = f;
+    if (!fs.includes(f)) {
+      $app.innerHTML = `<div class="vista">${vacioHTML("No hay simulaciones de ese día", "Solo se guardan los días que corrió el simulador.")}<a class="boton sec centro" href="#/">Ver el día más reciente</a></div>`;
+      return;
+    }
     const d = await cargarDia(f);
-    if (!d) { $app.innerHTML = `<p class="vacio">No hay datos del ${esc(f)}.</p>`; return; }
+    if (!d) return estadoError(`No se pudieron cargar los partidos del ${fechaLarga(f).toLowerCase()}.`);
     pie(d);
+    const i = fs.indexOf(f);
+    const nav = `<div class="fecha-sel">
+        <button class="icono-btn" aria-label="Día anterior" ${i <= 0 ? "disabled" : ""} data-ir="${esc(fs[i - 1] || "")}">${ICONO.atras}</button>
+        <span class="fecha-txt">${ICONO.cal}${esc(fechaLarga(f))}</span>
+        <button class="icono-btn" aria-label="Día siguiente" ${i >= fs.length - 1 ? "disabled" : ""} data-ir="${esc(fs[i + 1] || "")}">${ICONO.sig}</button>
+      </div>`;
+    if (!d.partidos.length) {
+      $app.innerHTML = `<div class="vista">${nav}${vacioHTML("No hay partidos este día", "Cambia de fecha con las flechas.")}</div>`;
+      conectarDia(f);
+      return;
+    }
     const ps = d.partidos.map((g) => ({ g, n: g.sin_simular ? null : numeros(g) }));
-    const conSim = ps.filter((x) => x.n);
-    const mejores = conSim.map((x) => ({ ...x, inc: inclinacionMayor(x.g, x.n) })).filter((x) => x.inc).sort((a, b) => b.inc.pct - a.inc.pct);
     const orden = {
       hora: (a, b) => a.g.inicio_utc.localeCompare(b.g.inicio_utc),
+      prob: (a, b) => (b.n ? Math.abs(b.g.prob_local - 0.5) : -1) - (a.n ? Math.abs(a.g.prob_local - 0.5) : -1),
       spread: (a, b) => ((b.n && b.n.spread && b.n.spread.pct) || 0) - ((a.n && a.n.spread && a.n.spread.pct) || 0),
       total: (a, b) => ((b.n && b.n.tot && b.n.tot.pct) || 0) - ((a.n && a.n.tot && a.n.tot.pct) || 0),
-      prob: (a, b) => (b.n ? Math.abs(b.g.prob_local - 0.5) : 0) - (a.n ? Math.abs(a.g.prob_local - 0.5) : 0),
     }[ESTADO.orden];
     ps.sort(orden);
-    const i = fs.indexOf(f);
-    if (!ESTADO.panel || !d.partidos.some((g) => g.evento === ESTADO.panel)) ESTADO.panel = mejores[0] ? mejores[0].g.evento : (conSim[0] && conSim[0].g.evento);
-    const top = mejores[0];
-    $app.innerHTML = `
-      <div class="fecha-nav">
-        <button aria-label="Día anterior" ${i <= 0 ? "disabled" : ""} data-ir="${esc(fs[i - 1] || "")}">‹</button>
-        <span class="chip chip-suave">📅 ${esc(fechaLarga(f))}</span>
-        <button aria-label="Día siguiente" ${i >= fs.length - 1 ? "disabled" : ""} data-ir="${esc(fs[i + 1] || "")}">›</button>
-      </div>
-      <h1>Partidos del día</h1>
-      <div class="resumen-dia">
-        <div class="cifra"><b>${d.partidos.length}</b><span>Partidos</span></div>
-        <div class="cifra"><b>10,000</b><span>Sims c/u</span></div>
-        <div class="cifra"><b>${top ? esc(top.inc.texto) : "—"}</b><span>${top ? `Más clara · ${pct(top.inc.pct)}` : "Más clara"}</span></div>
-      </div>
-      <div class="orden" role="group" aria-label="Ordenar">
-        ${[["hora", "Por hora"], ["prob", "Favorito más claro"], ["spread", "Spread más claro"], ["total", "Total más claro"]]
-          .map(([k, t]) => `<button data-orden="${k}" aria-pressed="${ESTADO.orden === k}">${t}</button>`).join("")}
-      </div>
-      <div class="dia-grid">
-        <div class="lista">${ps.map((x) => tarjetaPartido(x.g, x.n, f)).join("")}</div>
-        <aside class="panel" id="panel"></aside>
-      </div>`;
+    const act = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, hour: "numeric", minute: "2-digit" }).format(new Date(d.actualizado));
+    $app.innerHTML = `<div class="vista">
+      <section class="dia-cab">
+        ${nav}
+        <h1>Partidos del día</h1>
+        <p class="sub">${d.partidos.length} ${d.partidos.length === 1 ? "partido" : "partidos"} · 10,000 simulaciones por partido · actualizado ${esc(act)}</p>
+        <div class="segmento" role="group" aria-label="Ordenar partidos">
+          ${[["hora", "Hora"], ["prob", "Favorito"], ["spread", "Spread"], ["total", "Total"]]
+            .map(([k, t]) => `<button data-orden="${k}" aria-pressed="${ESTADO.orden === k}">${t}</button>`).join("")}
+        </div>
+      </section>
+      <div class="rejilla">${ps.map((x) => tarjetaPartido(x.g, x.n, f)).join("")}</div>
+    </div>`;
+    conectarDia(f);
+  }
+  function conectarDia(f) {
     $app.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => b.dataset.ir && (location.hash = `#/d/${b.dataset.ir}`)));
     $app.querySelectorAll("[data-orden]").forEach((b) => b.addEventListener("click", () => { ESTADO.orden = b.dataset.orden; vistaDia(f); }));
-    $app.querySelectorAll(".partido[data-evento]").forEach((a) => a.addEventListener("click", (e) => {
-      if (window.matchMedia("(min-width: 900px)").matches && !a.classList.contains("sin")) {
-        e.preventDefault();
-        ESTADO.panel = a.dataset.evento;
-        $app.querySelectorAll(".partido").forEach((x) => x.classList.toggle("activo", x.dataset.evento === ESTADO.panel));
-        pintarPanel(d, f);
-      }
-    }));
-    $app.querySelectorAll(".partido").forEach((x) => x.classList.toggle("activo", x.dataset.evento === ESTADO.panel));
-    pintarPanel(d, f);
   }
 
+  function filaEquipo(g, lado, n) {
+    const eq = g[lado], esL = lado === "local";
+    const p = n ? (esL ? g.prob_local : 1 - g.prob_local) : null;
+    const pts = g.sin_simular ? (g.real || {})[lado] : (esL ? g.comun.home : g.comun.away);
+    const fav = p != null && p >= 0.5;
+    return `<div class="fila-eq${fav ? " fav" : ""}">
+      ${logo(eq, 34)}
+      <span class="eq-nom"><b>${esc(eq.nombre)}</b><small>${esc(eq.abrev)}${eq.record ? ` · ${esc(eq.record)}` : ""}${esL ? " · local" : ""}</small></span>
+      <span class="eq-pct">${p != null ? pct(p) : ""}</span>
+      <span class="eq-pts">${pts ?? ""}</span>
+    </div>`;
+  }
   function tarjetaPartido(g, n, f) {
     const c = colores(g);
-    const hdr = `<div class="partido-cab"><span class="hora">${esc(hora(g.inicio_utc))}</span>${insignia(g, n)}</div>`;
-    const eqL = `<div class="equipo">${escudo(g.visita, c.cv)}<div><b>${esc(g.visita.abrev)}</b><small>${esc(g.visita.nombre)}</small></div></div>`;
-    const eqR = `<div class="equipo der">${escudo(g.local, c.cl)}<div><b>${esc(g.local.abrev)}</b><small>${esc(g.local.nombre)}</small></div></div>`;
+    const cab = `<div class="juego-top"><span class="hora">${esc(hora(g.inicio_utc))}</span>${estadoChip(g)}</div>`;
     if (!n) {
-      const r = g.real || {};
-      return `<div class="partido sin" data-evento="${esc(g.evento)}">${hdr}<div class="equipos">${eqL}
-        <div class="marcador"><div class="nums"><span>${esc(r.visita ?? "")}</span><span>${esc(r.local ?? "")}</span></div><small>${esc(g.estado_texto || "")}</small></div>${eqR}</div>
-        <p class="nota">${esc(g.sin_simular || "")}</p></div>`;
+      return `<div class="juego sin">${cab}
+        <div class="cols"><span></span><span>Marcador</span></div>
+        ${filaEquipo(g, "visita", null)}${filaEquipo(g, "local", null)}
+        <p class="nota">${esc(g.sin_simular || "Sin simulación.")}</p></div>`;
     }
     const pv = 1 - g.prob_local;
-    const ganaL = g.comun.home > g.comun.away;
-    return `<a class="partido" href="#/p/${esc(f)}/${esc(g.evento)}" data-evento="${esc(g.evento)}">${hdr}
-      <div class="equipos">${eqL}
-        <div class="marcador"><div class="nums"><span class="${ganaL ? "pierde" : ""}">${g.comun.away}</span><span class="${ganaL ? "" : "pierde"}">${g.comun.home}</span></div><small>Marcador más común</small></div>
-        ${eqR}</div>
-      <div class="barra-prob"><div class="pista"><i style="width:${100 * pv}%;background:${c.fuerteV}"></i><i style="width:${100 * g.prob_local}%;background:${c.fuerteL}"></i></div>
-        <div class="pcts"><span>${pct(pv)}</span><span>gana en las simulaciones</span><span>${pct(g.prob_local)}</span></div></div>
-      ${inclinaciones(g, n)}
-      ${g.real && g.estado === "post" ? `<p class="nota">Final real: ${esc(g.visita.abrev)} ${esc(g.real.visita)} – ${esc(g.real.local)} ${esc(g.local.abrev)}</p>` : ""}
+    return `<a class="juego" href="#/p/${esc(f)}/${esc(g.evento)}" style="--cl:${c.fuerteL};--cv:${c.fuerteV}">
+      ${cab}
+      <div class="cols"><span></span><span>Gana</span><span>Más común</span></div>
+      ${filaEquipo(g, "visita", n)}${filaEquipo(g, "local", n)}
+      <div class="barra-p" aria-hidden="true"><i style="flex:${pv.toFixed(3)};background:var(--cv)"></i><i style="flex:${g.prob_local.toFixed(3)};background:var(--cl)"></i></div>
+      ${mercados(g, n)}
+      ${g.real && g.estado === "post" ? `<p class="real">Final real · ${esc(g.visita.abrev)} ${esc(g.real.visita)} – ${esc(g.real.local)} ${esc(g.local.abrev)}</p>` : ""}
     </a>`;
   }
-  function insignia(g, n) {
-    if (!n) return `<span class="chip chip-rosa">${esc(g.estado === "post" ? "Terminado" : "En juego")}</span>`;
-    const inc = inclinacionMayor(g, n);
-    if (g.estado === "post") return `<span class="chip chip-suave">Terminado</span>`;
-    if (g.estado === "in") return `<span class="chip chip-rosa">En juego</span>`;
-    return inc && inc.pct >= 0.55 ? `<span class="chip chip-durazno">${esc(inc.texto)} · ${pct(inc.pct)}</span>` : "";
-  }
-  function inclinaciones(g, n, conGanador) {
-    if (!n.spread) return `<p class="nota">Sin línea de DraftKings todavía.</p>`;
-    const sp = n.spread, tt = n.tot;
-    const pm = mercadoGanador(g);
-    const ganador = conGanador && pm != null ? (() => {
-      const lado = g.prob_local >= 0.5 ? "L" : "V";
-      const ps = lado === "L" ? g.prob_local : 1 - g.prob_local, pmk = lado === "L" ? pm : 1 - pm;
-      const eq = lado === "L" ? g.local : g.visita, ml = lado === "L" ? g.linea.ml_local : g.linea.ml_visita;
-      return `<div class="inclinacion"><div class="et">Ganador</div><b>${esc(eq.abrev)} ${momioTxt(ml)} · ${pct(ps)}</b><span>Simulador ${pct(ps)} · Mercado ${pct(pmk)}</span></div>`;
-    })() : "";
-    const ladoN = n.nuestroSpread === 0 ? "parejo" : n.nuestroSpread < 0 ? `${g.local.abrev} ${signo(n.nuestroSpread)}` : `${g.visita.abrev} ${signo(-n.nuestroSpread)}`;
-    const lin = sp.linea === 0 ? "parejo" : sp.linea < 0 ? `${g.local.abrev} ${signo(sp.linea)}` : `${g.visita.abrev} ${signo(-sp.linea)}`;
-    return `<div class="inclinaciones">
-      <div class="inclinacion"><div class="et">Spread</div><b>${esc(textoSpread(g, sp.lado, sp.linea))} · ${pct(sp.pct)}</b><span>Simulador ${esc(ladoN)} · Línea ${esc(lin)}</span></div>
-      ${tt ? `<div class="inclinacion"><div class="et">Total</div><b>${tt.lado} ${linea(tt.linea)} · ${pct(tt.pct)}</b><span>Simulador ${linea(n.nuestroTotal)} · Línea ${linea(tt.linea)}</span></div>` : ""}
-      ${ganador}
-    </div>`;
-  }
 
-  function pintarPanel(d, f) {
-    const el = document.getElementById("panel");
-    if (!el) return;
-    const g = d.partidos.find((x) => x.evento === ESTADO.panel);
-    if (!g || g.sin_simular) { el.innerHTML = ""; return; }
-    const n = numeros(g), c = colores(g);
-    const ganaL = g.comun.home > g.comun.away;
-    el.innerHTML = `<div class="tarjeta cabecera" style="--cl:${c.cl};--cv:${c.cv}">
-      <div class="partido-cab"><span class="hora">${esc(hora(g.inicio_utc))}</span>${insignia(g, n)}</div>
-      <div class="equipos">
-        <div class="equipo">${escudo(g.visita, c.cv, true)}</div>
-        <div class="marcador"><div class="nums"><span class="${ganaL ? "pierde" : ""}">${g.comun.away}</span><span class="${ganaL ? "" : "pierde"}">${g.comun.home}</span></div><small>Marcador más común</small></div>
-        <div class="equipo der">${escudo(g.local, c.cl, true)}</div>
-      </div>
-      <div class="barra-prob"><div class="pista"><i style="width:${100 * (1 - g.prob_local)}%;background:${c.fuerteV}"></i><i style="width:${100 * g.prob_local}%;background:${c.fuerteL}"></i></div>
-        <div class="pcts"><span>${pct(1 - g.prob_local)}</span><span>${pct(g.prob_local)}</span></div></div>
-      ${inclinaciones(g, n)}
-      ${lideres(g)}
-      ${g.avisos && g.avisos.length ? `<ul class="avisos">${g.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
-      <a class="boton" href="#/p/${esc(f)}/${esc(g.evento)}">Ver el partido completo ›</a>
-    </div>`;
-  }
-
+  const apellido = (n) => String(n || "").split(" ").slice(1).join(" ") || n;
   function lideres(g) {
     const cat = [["pts", "Puntos"], ["reb", "Rebotes"], ["ast", "Asistencias"]];
     const top = (js, k) => js.slice().sort((a, b) => b[k] - a[k])[0];
-    return `<div class="lideres" style="margin-top:12px">${cat.map(([k, t]) => {
+    return `<div class="lideres">${cat.map(([k, t]) => {
       const v = top(g.jugadores.visita, k), l = top(g.jugadores.local, k);
-      return `<div class="lider"><div class="et">${t}</div>
-        <div><b>${Math.round(v[k])}</b><small>${esc(v.corto)}</small></div>
-        <div><b>${Math.round(l[k])}</b><small>${esc(l.corto)}</small></div></div>`;
+      return `<div class="lider"><span class="lider-et">${t}</span>
+        <div><span>${esc(apellido(v.corto))}</span><b>${num(v[k], 1)}</b></div>
+        <div><span>${esc(apellido(l.corto))}</span><b>${num(l[k], 1)}</b></div></div>`;
     }).join("")}</div>`;
   }
 
@@ -253,65 +250,99 @@
     document.getElementById("actualizado").textContent = `Simulado el ${t} (hora de Ciudad de México).`;
   }
 
+  // ---------------------------------------------------------------- estados: carga, vacío y error
+  function esqueleto(tipo) {
+    const tarjeta = `<div class="juego esq"><div class="esq-l w30"></div><div class="esq-fila"><span class="esq-c"></span><div class="esq-l w50"></div></div><div class="esq-fila"><span class="esq-c"></span><div class="esq-l w40"></div></div><div class="esq-l w100 alto"></div></div>`;
+    if (tipo === "partido") return `<div class="vista"><div class="esq-l w30"></div><div class="tarjeta esq esq-cancha"></div><div class="tarjeta esq" style="height:140px"></div></div>`;
+    return `<div class="vista"><div class="esq-l w40"></div><div class="esq-l w60 grande"></div><div class="rejilla">${tarjeta.repeat(4)}</div></div>`;
+  }
+  const vacioHTML = (titulo, texto) => `<div class="estado-vacio"><div class="estado-icono"><img src="icono.svg" alt="" width="56" height="56"></div><h2>${esc(titulo)}</h2><p>${esc(texto)}</p></div>`;
+  function estadoVacio(titulo, texto) { $app.innerHTML = `<div class="vista">${vacioHTML(titulo, texto)}</div>`; }
+  function estadoError(texto) {
+    $app.innerHTML = `<div class="vista"><div class="estado-vacio"><div class="estado-icono error">!</div><h2>Algo falló</h2><p>${esc(texto)} Revisa tu conexión e inténtalo otra vez.</p>
+      <button class="boton" id="reintentar">Reintentar</button></div></div>`;
+    document.getElementById("reintentar").addEventListener("click", () => { $app.innerHTML = esqueleto(); setTimeout(ruta, 150); });
+  }
+
   // ---------------------------------------------------------------- partido
   async function vistaPartido(f, evento) {
     const d = await cargarDia(f);
-    const g = d && d.partidos.find((x) => x.evento === evento);
-    if (!g) { $app.innerHTML = `<p class="vacio">No encontré ese partido. <a href="#/">Volver</a></p>`; return; }
+    if (!d) return estadoError("No se pudo cargar este partido.");
+    const g = d.partidos.find((x) => x.evento === evento);
+    if (!g) { $app.innerHTML = `<div class="vista">${vacioHTML("No encontré ese partido", "Quizá cambió el calendario.")}<a class="boton sec centro" href="#/d/${esc(f)}">Ver los partidos del día</a></div>`; return; }
     ESTADO.fecha = f;
     pie(d);
-    if (g.sin_simular) { $app.innerHTML = `<a class="volver" href="#/d/${esc(f)}">‹ Partidos</a><p class="vacio">${esc(g.sin_simular)}</p>`; return; }
+    const volver = `<a class="volver" href="#/d/${esc(f)}">${ICONO.atras}Partidos</a>`;
+    if (g.sin_simular) { $app.innerHTML = `<div class="vista">${volver}${vacioHTML("Sin simulación", g.sin_simular)}</div>`; return; }
     const c = colores(g), n = numeros(g);
-    $app.innerHTML = `
-      <a class="volver" href="#/d/${esc(f)}">‹ Partidos del día</a>
-      <div class="juego-grid" style="--cl:${c.cl};--cv:${c.cv}">
-        <div class="col">
-          <section class="tarjeta cabecera">
-            <div class="partido-cab"><span class="hora">${esc(hora(g.inicio_utc))}</span>${insignia(g, n)}</div>
-            <div class="equipos">
-              <div class="equipo">${escudo(g.visita, c.cv, true)}<div><b>${esc(g.visita.abrev)}</b><small>${esc(g.visita.nombre)}${g.visita.record ? ` · ${esc(g.visita.record)}` : ""}</small></div></div>
-              <div class="marcador marcador-vivo"><div class="nums"><span id="vivo-v">0</span><span id="vivo-l">0</span></div><span class="reloj" id="reloj">SIM · 1C 12:00</span></div>
-              <div class="equipo der">${escudo(g.local, c.cl, true)}<div><b>${esc(g.local.abrev)}</b><small>${esc(g.local.nombre)}${g.local.record ? ` · ${esc(g.local.record)}` : ""}</small></div></div>
-            </div>
-            ${g.real && g.estado === "post" ? `<p class="nota">Final real: ${esc(g.visita.abrev)} ${esc(g.real.visita)} – ${esc(g.real.local)} ${esc(g.local.abrev)}</p>` : ""}
-            <p class="titulo-sec" style="margin-top:14px" id="titulo-cuartos">El partido más común, por cuarto</p>
-            <div id="cuartos"></div>
-          </section>
-          <section class="tarjeta flujo">
-            <div class="partido-cab"><p class="titulo-sec" style="margin:0">Míralo jugarse</p><span class="hora num" id="reloj2"></span></div>
-            <div id="flujo"></div>
-            <input type="range" id="barra-tiempo" min="0" max="2880" step="1" value="0" aria-label="Moverse por el partido simulado">
-            <div class="controles">
-              <button class="play" id="play">❚❚ Pausa</button>
-              <div class="velocidades" role="group" aria-label="Velocidad">${[1, 2, 4, 8].map((v) => `<button data-vel="${v}" aria-pressed="${v === 1}">${v}x</button>`).join("")}</div>
-            </div>
-          </section>
-          <section class="tarjeta" id="sims"></section>
-          <section class="tarjeta">
-            <p class="titulo-sec">Contra la línea</p>
-            ${inclinaciones(g, n, true)}
-            <p class="titulo-sec" style="margin-top:16px">Líderes (promedio de las simulaciones)</p>
-            ${lideres(g)}
-            ${g.avisos && g.avisos.length ? `<ul class="avisos">${g.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
-            <p class="nota">${g.reporte_lesiones ? `Reporte oficial de lesiones: ${esc(g.reporte_lesiones)}.` : "Sin reporte oficial de lesiones al simular."}
-              Línea: ${g.linea ? esc(g.linea.fuente) : "sin línea"}.</p>
-          </section>
+    $app.innerHTML = `<div class="vista partido" style="--cl:${c.fuerteL};--cv:${c.fuerteV}">
+      ${volver}
+      <header class="marcador-cab">
+        <div class="mc-eq">${logo(g.visita, 52)}<b>${esc(g.visita.nombre)}</b><small>${esc(g.visita.abrev)}${g.visita.record ? ` · ${esc(g.visita.record)}` : ""}</small></div>
+        <div class="mc-centro">
+          <div class="mc-marcador"><span id="vivo-v">0</span><i>–</i><span id="vivo-l">0</span></div>
+          <span class="mc-reloj" id="reloj">SIM · 1C 12:00</span>
+          <span class="mc-hora">${esc(hora(g.inicio_utc))} ${estadoChip(g)}</span>
         </div>
-        <div class="col">
-          <section class="tarjeta">
-            <div class="partido-cab"><p class="titulo-sec" style="margin:0" id="titulo-cancha">En la cancha · el partido más común</p><button class="play" id="play2">❚❚</button></div>
-            <div class="cancha-caja" id="cancha"></div>
-            <ul class="jugadas" id="jugadas"></ul>
+        <div class="mc-eq">${logo(g.local, 52)}<b>${esc(g.local.nombre)}</b><small>${esc(g.local.abrev)}${g.local.record ? ` · ${esc(g.local.record)}` : ""} · local</small></div>
+      </header>
+      ${g.real && g.estado === "post" ? `<p class="real centro">Final real · ${esc(g.visita.abrev)} ${esc(g.real.visita)} – ${esc(g.real.local)} ${esc(g.local.abrev)}</p>` : ""}
+      <div class="juego-grid">
+        <div class="col-izq">
+        <section class="tarjeta area-sim">
+          <div class="sec-cab"><h2 id="titulo-cancha">El partido más común</h2>
+            <button class="icono-btn suave" id="otra" aria-label="Ver otra simulación">${ICONO.otra}</button></div>
+          <div class="cancha-caja" id="cancha"></div>
+          <div class="controles">
+            <button class="play" id="play" aria-label="Pausa">${ICONO.pausa}</button>
+            <input type="range" id="barra-tiempo" min="0" max="2880" step="any" value="0" aria-label="Moverse por el partido simulado">
+            <span class="t-reloj" id="reloj2">1C 12:00</span>
+          </div>
+          <div class="controles-2">
+            <div class="velocidades" role="group" aria-label="Velocidad">${[1, 2, 4, 8].map((v) => `<button data-vel="${v}" aria-pressed="${v === 1}">${v}×</button>`).join("")}</div>
+            <button class="icono-btn suave" id="play2" aria-label="Reproducir o pausar">${ICONO.pausa}</button>
+          </div>
+          <ul class="jugadas" id="jugadas"></ul>
+          <details class="plegable">
+            <summary>Box en vivo</summary>
             <div class="mini-box" id="mini-box"></div>
-            <p class="nota" id="nota-sim">Cada canasta, rebote y asistencia se suma al box score mientras pasa. El partido más común termina en el marcador más común.</p>
-          </section>
-          <section class="tarjeta" id="box"></section>
-          <section class="tarjeta pendiente">
-            <p class="titulo-sec">Props de jugadores</p>
-            Pendiente: comparar cada línea de jugador de las casas contra las 10,000 simulaciones. Falta una fuente gratuita de esas líneas.
-          </section>
+          </details>
+        </section>
+        <details class="tarjeta plegable area-dist">
+          <summary>Distribución de las simulaciones</summary>
+          <div id="sims"></div>
+        </details>
+        <details class="tarjeta plegable area-box">
+          <summary>Box score</summary>
+          <div id="box"></div>
+        </details>
         </div>
-      </div>`;
+        <div class="col-der">
+        <section class="tarjeta area-clave">
+          <div class="sec-cab"><h2>10,000 simulaciones</h2><span class="sec-nota">${esc(g.local.abrev)} gana ${pct(g.prob_local)}</span></div>
+          <div class="prob-grande">
+            <div><b>${pct(1 - g.prob_local)}</b><span>${esc(g.visita.nombre)}</span></div>
+            <div class="der"><b>${pct(g.prob_local)}</b><span>${esc(g.local.nombre)}</span></div>
+          </div>
+          <div class="barra-p grande" aria-hidden="true"><i style="flex:${(1 - g.prob_local).toFixed(3)};background:var(--cv)"></i><i style="flex:${g.prob_local.toFixed(3)};background:var(--cl)"></i></div>
+          <p class="nota">Marcador más común: ${esc(g.visita.abrev)} ${g.comun.away} – ${g.comun.home} ${esc(g.local.abrev)}. Momio justo: ${esc(g.visita.abrev)} ${momio(1 - g.prob_local)} · ${esc(g.local.abrev)} ${momio(g.prob_local)}.</p>
+          ${mercados(g, n)}
+          ${g.linea && g.linea.ml_local != null ? `<p class="nota">DraftKings: ${esc(g.visita.abrev)} ${momioTxt(g.linea.ml_visita)} · ${esc(g.local.abrev)} ${momioTxt(g.linea.ml_local)}${mercadoGanador(g) != null ? ` (sin margen: ${esc(g.local.abrev)} ${pct(mercadoGanador(g))})` : ""}.</p>` : ""}
+        </section>
+        <section class="tarjeta area-flujo">
+          <div class="sec-cab"><h2 id="titulo-cuartos">Por cuarto</h2></div>
+          <div id="cuartos"></div>
+          <div class="flujo" id="flujo"></div>
+        </section>
+        <details class="tarjeta plegable area-notas" open>
+          <summary>Líderes y avisos</summary>
+          ${lideres(g)}
+          ${g.avisos && g.avisos.length ? `<ul class="avisos">${g.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
+          <p class="nota">${g.reporte_lesiones ? `Reporte oficial de lesiones: ${esc(g.reporte_lesiones)}.` : "Sin reporte oficial de lesiones al simular."} Líneas: ${g.linea ? esc(g.linea.fuente) : "sin línea"}. Props de jugadores: pendiente.</p>
+        </details>
+        </div>
+      </div>
+    </div>`;
     const rep = new Reproductor(g, c);
     ESTADO.rep = rep;
     pintarSims(g, c, n, rep);
@@ -319,28 +350,19 @@
     rep.play();
   }
 
-  // ---------------------------------------------------------------- bloque "10,000 partidos simulados"
+  // ---------------------------------------------------------------- distribución de las 10,000 simulaciones
   function pintarSims(g, c, n, rep) {
     const el = document.getElementById("sims");
-    const pv = 1 - g.prob_local;
     const hm = g.hist_margen, ht = g.hist_total;
-    const sL = g.linea ? -g.linea.spread_local : medio(n.margen); // margen del local que pide la línea
+    const sL = g.linea ? -g.linea.spread_local : medio(n.margen);
     const tL = g.linea && g.linea.total != null ? g.linea.total : medio(n.total);
-    const cub = (gL, gV) => {
-      const tot = hm.counts.reduce((a, b) => a + b, 0);
-      const rangos = [[1, 5], [6, 10], [11, 15], [16, 20], [21, 999]];
-      const filas = (sgn, col) => rangos.map(([a, b]) => {
-        let s = 0; hm.counts.forEach((k, i) => { const v = sgn * (hm.min + i); if (v >= a && v <= b) s += k; });
-        return `<div class="cubeta-fila"><span>${b > 99 ? `${a}+` : `${a}-${b}`}</span><span class="b" style="--c:${col};width:${Math.max(2, (100 * s) / tot * 2.6)}%"></span><span>${pct(s / tot)}</span></div>`;
-      }).join("");
-      return `<div class="cubetas"><div><p class="titulo-sec">${esc(g.visita.abrev)} gana por</p>${filas(-1, gV)}</div><div><p class="titulo-sec">${esc(g.local.abrev)} gana por</p>${filas(1, gL)}</div></div>`;
-    };
+    const tot = hm.counts.reduce((a, b) => a + b, 0);
+    const rangos = [[1, 5], [6, 10], [11, 15], [16, 20], [21, 999]];
+    const filas = (sgn, col) => rangos.map(([a, b]) => {
+      let s = 0; hm.counts.forEach((k, i) => { const v = sgn * (hm.min + i); if (v >= a && v <= b) s += k; });
+      return `<div class="cubeta-fila"><span>${b > 99 ? `${a}+` : `${a}–${b}`}</span><span class="b"><i style="width:${Math.max(2, (100 * s) / tot * 2.4)}%;background:${col}"></i></span><span>${pct(s / tot)}</span></div>`;
+    }).join("");
     el.innerHTML = `
-      <p class="titulo-sec">${g.corridas.toLocaleString("es-MX")} partidos simulados</p>
-      <div class="grande-prob"><span><b>${pct(pv)}</b> ${esc(g.visita.abrev)}</span><span>${esc(g.local.abrev)} <b>${pct(g.prob_local)}</b></span></div>
-      <div class="barra-prob" style="margin-top:6px"><div class="pista" style="height:12px"><i style="width:${100 * pv}%;background:${c.fuerteV}"></i><i style="width:${100 * g.prob_local}%;background:${c.fuerteL}"></i></div></div>
-      ${mercadoGanador(g) != null ? `<p class="nota" style="color:var(--tinta)">Precio de mercado (DraftKings): ${esc(g.local.abrev)} ${pct(mercadoGanador(g))} · simulaciones ${pct(g.prob_local)}.</p>` : ""}
-      <p class="nota">Porcentaje de simulaciones que gana cada equipo. Momio justo: ${esc(g.visita.abrev)} ${momio(pv)}, ${esc(g.local.abrev)} ${momio(g.prob_local)}${g.linea && g.linea.ml_local != null ? `. Momio de DraftKings: ${esc(g.visita.abrev)} ${momioTxt(g.linea.ml_visita)}, ${esc(g.local.abrev)} ${momioTxt(g.linea.ml_local)}` : ""}.</p>
       <div class="dist-cab"><span class="et">Margen</span><span id="m-lab"></span></div>
       <div class="hist" id="h-margen"></div>
       <input type="range" id="r-margen" aria-label="Elegir un spread">
@@ -349,64 +371,54 @@
       <div class="hist" id="h-total"></div>
       <input type="range" id="r-total" aria-label="Elegir un total">
       <p class="nota" id="t-nota"></p>
-      ${cub(c.fuerteL, c.fuerteV)}
-      <p class="nota">Arriba está el marcador más común. Saca otra de las 10,000 para ver una forma distinta en que podría ir.</p>
-      <button class="boton sec" id="otra">⤨ Otra simulación</button>`;
-    // margen
-    const lo = percentilHist(hm, 0.004), hi = percentilHist(hm, 0.996);
-    const comM = g.comun.home - g.comun.away;
+      <div class="cubetas"><div><p class="et">${esc(g.visita.abrev)} gana por</p>${filas(-1, "var(--cv)")}</div><div><p class="et">${esc(g.local.abrev)} gana por</p>${filas(1, "var(--cl)")}</div></div>`;
+    const lo = percentilHist(hm, 0.004), hi = percentilHist(hm, 0.996), comM = g.comun.home - g.comun.away;
     const rM = document.getElementById("r-margen");
-    rM.min = Math.min(lo, sL - 1); rM.max = Math.max(hi, sL + 1); rM.step = 0.5; rM.value = sL; // en margen del local
+    rM.min = Math.min(lo, sL - 1); rM.max = Math.max(hi, sL + 1); rM.step = 0.5; rM.value = sL;
     const pintarM = () => {
       const x = parseFloat(rM.value);
-      document.getElementById("h-margen").innerHTML = histograma(hm, lo, hi, (v) => (v > 0 ? c.fuerteL : c.fuerteV), x, comM, sL)
-        + `<div class="ejes"><span>${esc(g.visita.abrev)} por ${-lo}</span><span>┊ línea · ● más común</span><span>${esc(g.local.abrev)} por ${hi}</span></div>`;
-      const p = probMayor(hm, x);
-      const sp = -x; // spread del local
+      document.getElementById("h-margen").innerHTML = histograma(hm, lo, hi, (v) => (v > 0 ? "var(--cl)" : "var(--cv)"), x, comM, sL)
+        + `<div class="ejes"><span>${esc(g.visita.abrev)} por ${-lo}</span><span>┆ línea · ● más común</span><span>${esc(g.local.abrev)} por ${hi}</span></div>`;
+      const p = probMayor(hm, x), den = p.mayor + p.menor || 1, sp = -x;
       const tL2 = `${g.local.abrev} ${signo(sp)}`, tV2 = `${g.visita.abrev} ${signo(-sp)}`;
-      const den = p.mayor + p.menor || 1;
       document.getElementById("m-lab").innerHTML = `${esc(tV2)} <b>${pct(p.menor / den)}</b> · ${esc(tL2)} <b>${pct(p.mayor / den)}</b>`;
-      document.getElementById("m-nota").textContent = `Mueve la barra para ver cualquier spread. Momio justo ${p.mayor >= p.menor ? tL2 : tV2}: ${momio(Math.max(p.mayor, p.menor) / den)}.`;
+      document.getElementById("m-nota").textContent = `Desliza para probar cualquier spread. Momio justo ${p.mayor >= p.menor ? tL2 : tV2}: ${momio(Math.max(p.mayor, p.menor) / den)}.`;
     };
     rM.addEventListener("input", pintarM); pintarM();
-    // total
-    const lo2 = percentilHist(ht, 0.004), hi2 = percentilHist(ht, 0.996);
-    const comT = g.comun.home + g.comun.away;
+    const lo2 = percentilHist(ht, 0.004), hi2 = percentilHist(ht, 0.996), comT = g.comun.home + g.comun.away;
     const rT = document.getElementById("r-total");
     rT.min = Math.min(lo2, tL - 1); rT.max = Math.max(hi2, tL + 1); rT.step = 0.5; rT.value = tL;
     const pintarT = () => {
       const x = parseFloat(rT.value);
       document.getElementById("h-total").innerHTML = histograma(ht, lo2, hi2, (v) => (v > x ? "var(--durazno)" : "var(--lavanda)"), x, comT, tL)
-        + `<div class="ejes"><span>${lo2}</span><span>┊ línea · ● más común</span><span>${hi2}</span></div>`;
-      const p = probMayor(ht, x);
-      const den = p.mayor + p.menor || 1;
-      document.getElementById("t-lab").innerHTML = `Under ${linea(x)} <b>${pct(p.menor / den)}</b> · Over <b>${pct(p.mayor / den)}</b>`;
-      document.getElementById("t-nota").textContent = `Mueve la barra para ver cualquier total. Momio justo ${p.mayor >= p.menor ? "Over" : "Under"} ${linea(x)}: ${momio(Math.max(p.mayor, p.menor) / den)}.`;
+        + `<div class="ejes"><span>${lo2}</span><span>┆ línea · ● más común</span><span>${hi2}</span></div>`;
+      const p = probMayor(ht, x), den = p.mayor + p.menor || 1;
+      document.getElementById("t-lab").innerHTML = `Bajas ${linea(x)} <b>${pct(p.menor / den)}</b> · Altas <b>${pct(p.mayor / den)}</b>`;
+      document.getElementById("t-nota").textContent = `Desliza para probar cualquier total. Momio justo ${p.mayor >= p.menor ? "altas" : "bajas"} ${linea(x)}: ${momio(Math.max(p.mayor, p.menor) / den)}.`;
     };
     rT.addEventListener("input", pintarT); pintarT();
     document.getElementById("otra").addEventListener("click", () => {
       const k = (rep.k + 1) % g.simulaciones.length;
       rep.cargar(k); rep.play();
-      document.getElementById("otra").textContent = k === 0 ? "⤨ Otra simulación" : `⤨ Otra simulación (vas en la #${(g.simulaciones[k].indice + 1).toLocaleString("es-MX")})`;
     });
   }
 
   function histograma(h, lo, hi, color, sel, comun, lineaMercado) {
-    const W = 600, H = 100, n = hi - lo + 1, bw = W / n;
+    const W = 600, H = 96, n = hi - lo + 1, bw = W / n;
     let max = 0;
     for (let v = lo; v <= hi; v++) max = Math.max(max, h.counts[v - h.min] || 0);
     const xs = (v) => (v - lo + 0.5) * bw;
     let barras = "";
     for (let v = lo; v <= hi; v++) {
       const k = h.counts[v - h.min] || 0, alto = (k / max) * (H - 14);
-      barras += `<rect x="${(v - lo) * bw + 0.6}" y="${H - alto}" width="${Math.max(0.8, bw - 1.2)}" height="${alto}" rx="1.5" fill="${color(v)}"/>`;
+      barras += `<rect x="${((v - lo) * bw + 0.7).toFixed(1)}" y="${(H - alto).toFixed(1)}" width="${Math.max(0.8, bw - 1.4).toFixed(1)}" height="${alto.toFixed(1)}" rx="1.2" fill="${color(v)}" opacity=".85"/>`;
     }
     const kc = h.counts[comun - h.min] || 0;
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Distribución de las simulaciones">
       ${barras}
-      <line x1="${xs(lineaMercado)}" x2="${xs(lineaMercado)}" y1="0" y2="${H}" stroke="var(--tinta)" stroke-width="1.5" stroke-dasharray="3 3" opacity=".55"/>
-      <line x1="${xs(sel)}" x2="${xs(sel)}" y1="0" y2="${H}" stroke="#8f74d6" stroke-width="2"/>
-      <circle cx="${xs(comun)}" cy="${H - (kc / max) * (H - 14) - 6}" r="4" fill="var(--tinta)"/>
+      <line x1="${xs(lineaMercado)}" x2="${xs(lineaMercado)}" y1="0" y2="${H}" stroke="var(--tinta)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".5"/>
+      <line x1="${xs(sel)}" x2="${xs(sel)}" y1="0" y2="${H}" stroke="var(--lavanda)" stroke-width="1.6"/>
+      <circle cx="${xs(comun)}" cy="${H - (kc / max) * (H - 14) - 6}" r="3.5" fill="var(--tinta)"/>
     </svg>`;
   }
 
@@ -438,8 +450,8 @@
       this.barra.max = this.dur;
       this.barra.step = "any";
       const comun = this.sim.tipo === "comun";
-      document.getElementById("titulo-cuartos").textContent = comun ? "El partido más común, por cuarto" : `Simulación #${(this.sim.indice + 1).toLocaleString("es-MX")}, por cuarto`;
-      document.getElementById("titulo-cancha").textContent = comun ? "En la cancha · el partido más común" : `En la cancha · simulación #${(this.sim.indice + 1).toLocaleString("es-MX")}`;
+      document.getElementById("titulo-cuartos").textContent = comun ? "Por cuarto" : `Por cuarto · simulación #${(this.sim.indice + 1).toLocaleString("es-MX")}`;
+      document.getElementById("titulo-cancha").textContent = comun ? "El partido más común" : `Simulación #${(this.sim.indice + 1).toLocaleString("es-MX")} de 10,000`;
       pintarCuartos(this.g, this.sim);
       pintarFlujo(this.g, this.sim, this.c, this.dur);
       this.cancha = new Cancha(document.getElementById("cancha"), this.g, this.c, this);
@@ -450,12 +462,12 @@
     play() {
       if (this.T >= this.dur) this.ir(0);
       this.jugando = true; this.ultimo = null;
-      ["play", "play2"].forEach((id) => (document.getElementById(id).innerHTML = id === "play" ? "❚❚ Pausa" : "❚❚"));
+      ["play", "play2"].forEach((id) => { const b = document.getElementById(id); b.innerHTML = ICONO.pausa; b.setAttribute("aria-label", "Pausa"); });
       requestAnimationFrame(this.tick);
     }
     pausa() {
       this.jugando = false;
-      ["play", "play2"].forEach((id) => (document.getElementById(id).innerHTML = id === "play" ? "▶ Ver" : "▶"));
+      ["play", "play2"].forEach((id) => { const b = document.getElementById(id); b.innerHTML = ICONO.play; b.setAttribute("aria-label", "Reproducir"); });
     }
     tick(ts) {
       if (!this.jugando || ESTADO.rep !== this || !document.body.contains(this.barra)) return;
@@ -530,16 +542,16 @@
     ms.forEach(([s, m]) => { d += ` L${X(s).toFixed(1)} ${Y(m).toFixed(1)}`; });
     d += ` L${W} ${Y(ms[ms.length - 1][1]).toFixed(1)}`;
     const area = `${d} L${W} ${mid} Z`;
-    const cuartos = [720, 1440, 2160, 2880].filter((s) => s < dur).map((s) => `<line x1="${X(s)}" x2="${X(s)}" y1="0" y2="${H}" stroke="var(--linea)" stroke-width="1.5"/>`).join("");
+    const cuartos = [720, 1440, 2160, 2880].filter((s) => s < dur).map((s) => `<line x1="${X(s)}" x2="${X(s)}" y1="0" y2="${H}" stroke="var(--borde-2)" stroke-width="1.5"/>`).join("");
     document.getElementById("flujo").innerHTML = `
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Quién va arriba durante el partido simulado">
         <defs><clipPath id="arriba"><rect x="0" y="0" width="${W}" height="${mid}"/></clipPath><clipPath id="abajo"><rect x="0" y="${mid}" width="${W}" height="${mid}"/></clipPath></defs>
         ${cuartos}
-        <path d="${area}" fill="${c.fuerteL}" clip-path="url(#arriba)" opacity=".85"/>
-        <path d="${area}" fill="${c.fuerteV}" clip-path="url(#abajo)" opacity=".85"/>
+        <path d="${area}" fill="${c.fuerteL}" clip-path="url(#arriba)" opacity=".5"/>
+        <path d="${area}" fill="${c.fuerteV}" clip-path="url(#abajo)" opacity=".5"/>
         <line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--suave)" stroke-width="1" opacity=".5"/>
-        <path d="${d}" fill="none" stroke="var(--tinta)" stroke-width="1.6" opacity=".7"/>
-        <rect id="marca-flujo" x="0" y="0" width="2.5" height="${H}" fill="#8f74d6"/>
+        <path d="${d}" fill="none" stroke="var(--tinta)" stroke-width="1.2" opacity=".55"/>
+        <rect id="marca-flujo" x="0" y="0" width="2" height="${H}" fill="var(--lavanda)"/>
         <text x="6" y="14" font-size="11" font-weight="800" fill="var(--suave)">${esc(g.local.abrev)} arriba</text>
         <text x="6" y="${H - 5}" font-size="11" font-weight="800" fill="var(--suave)">${esc(g.visita.abrev)} arriba</text>
       </svg>
@@ -934,9 +946,10 @@
     const h = location.hash.replace(/^#\/?/, "").split("/");
     ESTADO.rep = null;
     window.scrollTo(0, 0);
-    if (h[0] === "p" && h[1] && h[2]) return vistaPartido(h[1], h[2]);
-    if (h[0] === "d" && h[1]) return vistaDia(h[1]);
-    return vistaDia(null);
+    const f = h[0] === "p" || h[0] === "d" ? h[1] : null;
+    if (!f || !(window.SIMULADOR && window.SIMULADOR[f])) $app.innerHTML = esqueleto(h[0] === "p" ? "partido" : "dia");
+    const listo = h[0] === "p" && h[1] && h[2] ? vistaPartido(h[1], h[2]) : vistaDia(h[0] === "d" ? h[1] : null);
+    return Promise.resolve(listo).catch(() => estadoError("Ocurrió un error al mostrar la página."));
   }
   async function revisar() {
     try { await cargarScript("datos/fechas.js"); } catch (e) { /* sin cambios */ }
