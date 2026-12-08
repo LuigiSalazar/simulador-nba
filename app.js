@@ -305,8 +305,9 @@
     const suma = (obj, nivel) => Object.entries(obj || {}).filter(([k]) => k.startsWith(nivel + "|")).reduce((a, [, v]) => ({ g: a.g + v.gana, p: a.p + v.pierde, e: a.e + v.empate, u: a.u + v.unidades }), { g: 0, p: 0, e: 0, u: 0 });
     const fila = (t, s) => s.g + s.p ? `<div class="rv-fila"><span>${t}</span><b>${s.g}-${s.p}${s.e ? `-${s.e}` : ""}</b><em>${pct(s.g / (s.g + s.p), 1)}</em><small>${s.u >= 0 ? "+" : ""}${num(s.u, 1)} u</small></div>` : "";
     const pk = suma(r.total, "pick"), lg = suma(r.total, "ligero"), pk30 = suma(r["30d"], "pick");
-    if (!(pk.g + pk.p + lg.g + lg.p)) return "";
-    return `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary>
+    if (!(pk.g + pk.p + lg.g + lg.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">El récord empezó de cero el ${esc(new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`)))}. Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
+    const desde = r.desde ? ` desde el ${new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`))}` : "";
+    return `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos${esc(desde)}</summary>
       ${fila("Picks", pk)}${fila("Picks · últimos 30 días", pk30)}${fila("Ligeros", lg)}
       <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 por pick a −110. El simulador mide cada pick y cada semana ajusta sus umbrales solo si los datos lo justifican.</p></details>`;
   }
