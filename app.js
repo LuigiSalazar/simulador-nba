@@ -130,10 +130,16 @@
     alt="" width="${tam}" height="${tam}" decoding="async" onerror="logoFallo(this)"><span class="logo-txt">${esc(eq.abrev)}</span></span>`;
 
   // niveles (mismos umbrales que modelo/picks_pagina.py): Pick ≥ 60 % de simulaciones, Ligero 55-59 %, Sin ventaja < 55 %
-  const nivelDe = (p) => { const r = Math.round(100 * p); return r >= 60 ? "pick" : r >= 55 ? "ligero" : "sin"; };
-  const NIVEL_TXT = { pick: "Pick", ligero: "Ligero", sin: "Sin ventaja" };
+  let UMBRALES = { pick: 60, ligero: 55 }; // los ajusta el aprendizaje semanal (vienen en los datos del día)
+  const ALERTAS = {}; // evento → jugadores que ESPN ya marca fuera después de la última simulación
+  const nivelDe = (p) => { const r = Math.round(100 * p); return r >= UMBRALES.pick ? "pick" : r >= UMBRALES.ligero ? "ligero" : "sin"; };
+  const NIVEL_TXT = { pick: "Pick", ligero: "Ligero", sin: "Sin ventaja", revision: "En revisión" };
   function picksDe(g, n) {
     if (!n || !n.spread) return [];
+    if (ALERTAS[g.evento]) return picksBase(g, n).map((p) => ({ ...p, nivel: p.nivel === "sin" ? "sin" : "revision" }));
+    return picksBase(g, n);
+  }
+  function picksBase(g, n) {
     const out = [];
     const sp = n.spread, por = Math.round(Math.abs(n.margen));
     const fav = n.margen >= 0 ? g.local.abrev : g.visita.abrev;
@@ -205,9 +211,69 @@
             .map(([k, t]) => `<button data-orden="${k}" aria-pressed="${ESTADO.orden === k}">${t}</button>`).join("")}
         </div>
       </section>
+      ${mejoresPicks(ps, f)}
+      ${comoVamos()}
       <div class="rejilla">${ps.map((x) => tarjetaPartido(x.g, x.n, f)).join("")}</div>
     </div>`;
     conectarDia(f);
+    revisarLesiones(d).then((cambio) => { if (cambio && ESTADO.fecha === f && !location.hash.startsWith("#/p/")) vistaDia(f); });
+  }
+
+  // ---------------------------------------------------------------- fase, mejores picks, récord y revisión en vivo
+  const FASE = { manana: "Preliminar", "1h": "1 h antes", final: "Final" };
+  function faseTxt(g) {
+    if (!g.fase || g.sin_simular || g.estado !== "pre") return "";
+    return ` · <span class="fase fase-${esc(g.fase)}">${esc(FASE[g.fase] || g.fase)}</span>`;
+  }
+  function alertaHTML(g) {
+    const a = ALERTAS[g.evento];
+    return a ? `<p class="alerta"><i></i>En revisión: ${esc(a.join(", "))} ya no ${a.length > 1 ? "juegan" : "juega"} (ESPN lo confirmó después de la última simulación). El pick no se recomienda.</p>` : "";
+  }
+  function mejoresPicks(ps, f) {
+    const lista = [];
+    ps.forEach(({ g, n }) => { if (!n || g.estado !== "pre") return; picksDe(g, n).filter((p) => p.nivel === "pick").forEach((p) => lista.push({ g, p })); });
+    if (!lista.length) return `<section class="mejores vacio-mejores"><p class="et">Mejores picks de hoy</p><p class="nota">Por ahora ningún spread o total llega al ${UMBRALES.pick} % de las simulaciones. Se revisa otra vez 1 hora y 30 minutos antes de cada partido.</p></section>`;
+    lista.sort((a, b) => b.p.pct - a.p.pct);
+    return `<section class="mejores"><p class="et">Mejores picks de hoy</p><ol>${lista.slice(0, 6).map(({ g, p }) => `
+      <li><a href="#/p/${esc(f)}/${esc(g.evento)}"><i class="punto"></i><b>${esc(p.texto)}</b><span>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span>
+      <em>${pct(p.pct)}</em><small>${esc(FASE[g.fase] || "")}</small></a></li>`).join("")}</ol></section>`;
+  }
+  function comoVamos() {
+    const r = window.SIMULADOR_RECORD;
+    if (!r || !r.total) return "";
+    const suma = (obj, nivel) => Object.entries(obj || {}).filter(([k]) => k.startsWith(nivel + "|")).reduce((a, [, v]) => ({ g: a.g + v.gana, p: a.p + v.pierde, e: a.e + v.empate, u: a.u + v.unidades }), { g: 0, p: 0, e: 0, u: 0 });
+    const fila = (t, s) => s.g + s.p ? `<div class="rv-fila"><span>${t}</span><b>${s.g}-${s.p}${s.e ? `-${s.e}` : ""}</b><em>${pct(s.g / (s.g + s.p), 1)}</em><small>${s.u >= 0 ? "+" : ""}${num(s.u, 1)} u</small></div>` : "";
+    const pk = suma(r.total, "pick"), lg = suma(r.total, "ligero"), pk30 = suma(r["30d"], "pick");
+    if (!(pk.g + pk.p + lg.g + lg.p)) return "";
+    return `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary>
+      ${fila("Picks", pk)}${fila("Picks · últimos 30 días", pk30)}${fila("Ligeros", lg)}
+      <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 por pick a −110. El simulador mide cada pick y cada semana ajusta sus umbrales solo si los datos lo justifican.</p></details>`;
+  }
+  async function revisarLesiones(d) {
+    const pend = d.partidos.filter((g) => g.estado === "pre" && !g.sin_simular && g.jugadores);
+    if (!pend.length) return false;
+    let datosLes;
+    try { datosLes = await fetch("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries", { cache: "no-store" }).then((r) => r.json()); }
+    catch (e) { return false; }
+    const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’-]/g, " ").replace(/\b(jr|sr|ii|iii|iv)\b/g, "").replace(/\s+/g, " ").trim();
+    const porEquipo = {};
+    (datosLes.injuries || []).forEach((eq) => { porEquipo[eq.displayName] = Object.fromEntries((eq.injuries || []).map((i) => [norm(i.athlete && i.athlete.displayName), i.status || ""])); });
+    let cambio = false;
+    pend.forEach((g) => {
+      const fuera = [];
+      [["local", g.local], ["visita", g.visita]].forEach(([lado, eq]) => {
+        const st = porEquipo[eq.completo] || {};
+        (g.jugadores[lado] || []).forEach((j) => {
+          const ahora = st[norm(j.nombre)] || "";
+          const antes = j.estatus || "";
+          if (j.min >= 18 && /^out/i.test(ahora) && !/^(out|doubtful)/i.test(antes)) fuera.push(j.corto);
+        });
+      });
+      const prev = (ALERTAS[g.evento] || []).join();
+      if (fuera.length) ALERTAS[g.evento] = fuera; else delete ALERTAS[g.evento];
+      if (prev !== fuera.join()) cambio = true;
+    });
+    return cambio;
   }
   function conectarDia(f) {
     $app.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => b.dataset.ir && (location.hash = `#/d/${b.dataset.ir}`)));
@@ -224,7 +290,7 @@
     const ps = picksDe(g, n).filter((p) => p.nivel === "pick");
     const etiquetas = ps.map((p) => `<span class="tag-oro">${esc(p.texto)}</span>`).join("");
     const lado = (eq, der) => `<div class="lado${der ? " der" : ""}">${logo(eq, 44)}<b>${esc(eq.abrev)}</b><small>${esc(eq.nombre)}</small></div>`;
-    const top = `<div class="juego-top"><span class="chip hora-chip">${esc(hora(g.inicio_utc))}</span><span class="etiquetas">${estadoChip(g)}${etiquetas}</span></div>`;
+    const top = `<div class="juego-top"><span class="chip hora-chip">${esc(hora(g.inicio_utc))}${faseTxt(g)}</span><span class="etiquetas">${estadoChip(g)}${etiquetas}</span></div>`;
     if (!n) {
       const r = g.real || {};
       return `<div class="juego sin" style="${estilo}">${top}
@@ -240,6 +306,7 @@
         ${lado(g.local, true)}
       </div>
       <div class="prob"><span>${pct(pv)}</span><div class="barra-p" aria-label="Probabilidad de ganar"><i style="flex:${pv.toFixed(3)};background:var(--cv)"></i><i style="flex:${g.prob_local.toFixed(3)};background:var(--cl)"></i></div><span>${pct(g.prob_local)}</span></div>
+      ${alertaHTML(g)}
       ${mercados(g, n)}
       ${g.real && g.estado === "post" ? `<p class="real">Final real · ${esc(g.visita.abrev)} ${esc(g.real.visita)} – ${esc(g.real.local)} ${esc(g.local.abrev)}</p>` : ""}
     </a>`;
@@ -258,6 +325,7 @@
   }
 
   function pie(d) {
+    if (d.umbrales) UMBRALES = { ...UMBRALES, ...d.umbrales };
     document.getElementById("version").textContent = NOMBRE_VERSION[d.version] || "modelo";
     const t = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, dateStyle: "medium", timeStyle: "short" }).format(new Date(d.actualizado));
     document.getElementById("actualizado").textContent = `Simulado el ${t} (hora de Ciudad de México).`;
@@ -295,7 +363,7 @@
         <div class="mc-centro">
           <div class="mc-marcador"><span id="vivo-v">0</span><i>–</i><span id="vivo-l">0</span></div>
           <span class="mc-reloj" id="reloj">SIM · 1C 12:00</span>
-          <span class="mc-hora">${esc(hora(g.inicio_utc))} ${estadoChip(g)}</span>
+          <span class="mc-hora">${esc(hora(g.inicio_utc))}${faseTxt(g)} ${estadoChip(g)}</span>
         </div>
         <div class="mc-eq">${logo(g.local, 52)}<b>${esc(g.local.nombre)}</b><small>${esc(g.local.abrev)}${g.local.record ? ` · ${esc(g.local.record)}` : ""} · local</small></div>
       </header>
@@ -339,7 +407,7 @@
           </div>
           <div class="barra-p grande" aria-hidden="true"><i style="flex:${(1 - g.prob_local).toFixed(3)};background:var(--cv)"></i><i style="flex:${g.prob_local.toFixed(3)};background:var(--cl)"></i></div>
           <p class="nota">Marcador más común: ${esc(g.visita.abrev)} ${g.comun.away} – ${g.comun.home} ${esc(g.local.abrev)}. Momio justo: ${esc(g.visita.abrev)} ${momio(1 - g.prob_local)} · ${esc(g.local.abrev)} ${momio(g.prob_local)}.</p>
-          ${mercados(g, n)}
+          <div id="clave-mercados">${alertaHTML(g)}${mercados(g, n)}</div>
           ${g.linea && g.linea.ml_local != null ? `<p class="nota">DraftKings: ${esc(g.visita.abrev)} ${momioTxt(g.linea.ml_visita)} · ${esc(g.local.abrev)} ${momioTxt(g.linea.ml_local)}${mercadoGanador(g) != null ? ` (sin margen: ${esc(g.local.abrev)} ${pct(mercadoGanador(g))})` : ""}.</p>` : ""}
         </section>
         <section class="tarjeta area-flujo">
@@ -356,6 +424,10 @@
         </div>
       </div>
     </div>`;
+    revisarLesiones(d).then((cambio) => {
+      const el = document.getElementById("clave-mercados");
+      if (cambio && el) el.innerHTML = alertaHTML(g) + mercados(g, n);
+    });
     const rep = new Reproductor(g, c);
     ESTADO.rep = rep;
     pintarSims(g, c, n, rep);
