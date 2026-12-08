@@ -519,3 +519,12 @@ a.juego:focus-visible { outline: 1px solid var(--lavanda); outline-offset: 2px; 
   background: rgba(233, 150, 122, .1); border: 1px solid rgba(233, 150, 122, .45); }
 .alerta i { flex: none; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: #e9967a; }
 .pk-revision { opacity: .65; } .pk-revision .pk-p em { color: #e9967a; }
+
+/* ---------- notificaciones al celular ---------- */
+.avisos-cel { margin: 0 0 18px; padding: 14px 16px; border-radius: var(--radio); background: var(--capa); border: 1px solid var(--borde); }
+.ac-fila { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.ac-icono { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: var(--oro-fondo); border: 1px solid var(--oro-borde); }
+.ac-txt b { display: block; font-weight: 600; font-size: 14px; }
+.ac-txt small { display: block; font-size: 12px; color: var(--suave); }
+.ac-boton { margin-top: 0; min-height: 40px; padding: 0 16px; }
+.ac-boton:disabled { opacity: .45; cursor: default; }

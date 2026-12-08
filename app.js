@@ -212,11 +212,72 @@
         </div>
       </section>
       ${mejoresPicks(ps, f)}
+      ${avisosHTML()}
       ${comoVamos()}
       <div class="rejilla">${ps.map((x) => tarjetaPartido(x.g, x.n, f)).join("")}</div>
     </div>`;
     conectarDia(f);
+    conectarAvisos();
     revisarLesiones(d).then((cambio) => { if (cambio && ESTADO.fecha === f && !location.hash.startsWith("#/p/")) vistaDia(f); });
+  }
+
+
+  // ---------------------------------------------------------------- notificaciones al celular (web push, como NBA Edge)
+  const VAPID_PUBLICA = "BIL-IdZYunH2XOUjhtUiQXPsObovGOdTnBaWJqR6j3TtF333WhKEZSwFe_uMOIkTMI4miheWIfs8IZB531A9JL0";
+  const API_AVISOS = "https://simulador-avisos.vercel.app/api/suscribir";
+  const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const instalada = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  function b64ABytes(b64) {
+    const raw = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, (ch) => ch.charCodeAt(0));
+  }
+  async function registroSW() { return (await navigator.serviceWorker.getRegistration("./")) || navigator.serviceWorker.register("sw.js"); }
+  async function estadoAvisos() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return esIOS() && !instalada() ? "ios" : "no";
+    if (Notification.permission === "denied") return "bloqueado";
+    try { const r = await registroSW(); return (await r.pushManager.getSubscription()) ? "activo" : "inactivo"; } catch (e) { return "inactivo"; }
+  }
+  function avisosHTML() {
+    return `<section class="avisos-cel" id="avisos-cel"><div class="ac-fila"><span class="ac-icono" aria-hidden="true">🔔</span>
+      <div class="ac-txt"><b>Picks en tu celular</b><small id="ac-estado">Revisando…</small></div>
+      <button class="boton ac-boton" id="ac-boton" disabled>Activar</button></div>
+      <p class="nota" id="ac-ayuda" hidden></p></section>`;
+  }
+  async function conectarAvisos() {
+    const btn = document.getElementById("ac-boton");
+    if (!btn) return;
+    const est = document.getElementById("ac-estado"), ayuda = document.getElementById("ac-ayuda");
+    const pintar = (e, msg) => {
+      btn.disabled = !["activo", "inactivo"].includes(e);
+      btn.textContent = e === "activo" ? "Desactivar" : "Activar";
+      btn.classList.toggle("sec", e === "activo");
+      est.textContent = msg || { activo: "Activas en este celular: te avisamos cuando salgan los picks.", inactivo: "Te avisamos el pick final ~25 min antes de cada partido.",
+        bloqueado: "Las bloqueaste para esta página.", ios: "En iPhone primero instala la app.", no: "Este navegador no las admite (en Android usa Chrome)." }[e];
+      ayuda.hidden = !["ios", "bloqueado"].includes(e);
+      ayuda.innerHTML = e === "ios" ? "En Safari toca <b>Compartir</b> → <b>Agregar a inicio</b>, abre el Simulador desde ese ícono y vuelve a tocar <b>Activar</b> (iOS 16.4 o más reciente)."
+        : e === "bloqueado" ? "Permítelas en los ajustes del navegador (candado junto a la dirección → Notificaciones → Permitir) y vuelve a intentarlo." : "";
+    };
+    pintar(await estadoAvisos());
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        const r = await registroSW();
+        const sub = await r.pushManager.getSubscription();
+        if (sub) {
+          await fetch(API_AVISOS, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON() }) }).catch(() => {});
+          await sub.unsubscribe();
+          return pintar("inactivo", "Desactivadas en este celular.");
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") return pintar(perm === "denied" ? "bloqueado" : "inactivo");
+        const nueva = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ABytes(VAPID_PUBLICA) });
+        const res = await fetch(API_AVISOS, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: nueva.toJSON() }) });
+        if (!res.ok) throw new Error("No se pudo guardar");
+        pintar("activo", "¡Listo! Te avisamos cuando salgan los picks.");
+      } catch (e) {
+        pintar(await estadoAvisos(), "No se pudo activar. Revisa tu conexión e inténtalo otra vez.");
+      }
+    };
   }
 
   // ---------------------------------------------------------------- fase, mejores picks, récord y revisión en vivo
