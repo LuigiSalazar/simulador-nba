@@ -170,8 +170,12 @@
 
   // ---------------------------------------------------------------- inicio: partidos del día
   async function vistaDia(f) {
-    const fs = fechas();
-    if (!fs.length) return estadoVacio("Aún no hay simulaciones", "En cuanto el simulador corra, aquí verás los partidos del día.");
+    let fs = fechas();
+    if (!fs.length) { // por si la lista de días no llegó (caché del celular, conexión): se pide otra vez
+      try { await cargarScript("datos/fechas.js"); } catch (e) { /* sin conexión */ }
+      fs = fechas();
+    }
+    if (!fs.length) return estadoError("No se pudo cargar la lista de partidos.");
     f = f || fechaInicial();
     ESTADO.fecha = f;
     if (!fs.includes(f)) {
