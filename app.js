@@ -1099,7 +1099,7 @@
     return Promise.resolve(listo).catch(() => estadoError("Ocurrió un error al mostrar la página."));
   }
   async function revisar() {
-    try { await cargarScript("datos/fechas.js"); } catch (e) { /* sin cambios */ }
+    try { await cargarScript("datos/fechas.js"); await cargarScript("datos/record.js"); } catch (e) { /* sin cambios */ }
     const f = ESTADO.fecha;
     if (!f) return;
     const antes = window.SIMULADOR && window.SIMULADOR[f] && window.SIMULADOR[f].actualizado;
@@ -1111,7 +1111,36 @@
     await vistaDia(f);
     window.scrollTo(0, y);
   }
+  // datos siempre frescos (sin caché): lista de días y récord antes de pintar
+  async function datosFrescos(dia) {
+    await Promise.all([cargarScript("datos/fechas.js").catch(() => {}), cargarScript("datos/record.js").catch(() => {})]);
+    if (dia) await cargarDia(dia, true);
+  }
+  async function actualizarTodo() {
+    const btn = document.getElementById("refrescar");
+    if (btn) btn.classList.add("girando");
+    await datosFrescos(ESTADO.fecha);
+    await ruta();
+    if (btn) setTimeout(() => btn.classList.remove("girando"), 400);
+  }
+  document.getElementById("refrescar").addEventListener("click", actualizarTodo);
+  // jalar hacia abajo para actualizar (en la app instalada el celular no lo hace solo)
+  (() => {
+    const ind = document.getElementById("jalar");
+    let y0 = null, dy = 0;
+    window.addEventListener("touchstart", (e) => { y0 = window.scrollY <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    window.addEventListener("touchmove", (e) => {
+      if (y0 == null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      ind.style.transform = `translateY(${Math.min(dy, 90) - 50}px)`;
+      ind.classList.toggle("listo", dy > 80);
+    }, { passive: true });
+    window.addEventListener("touchend", () => {
+      if (y0 != null && dy > 80) { ind.classList.add("cargando"); actualizarTodo().finally(() => ind.classList.remove("cargando", "listo")); }
+      ind.style.transform = ""; y0 = null; dy = 0;
+    });
+  })();
   window.addEventListener("hashchange", ruta);
-  ruta();
+  datosFrescos().finally(ruta);
   setInterval(revisar, 45000);
 })();

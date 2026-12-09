@@ -528,3 +528,16 @@ a.juego:focus-visible { outline: 1px solid var(--lavanda); outline-offset: 2px; 
 .ac-txt small { display: block; font-size: 12px; color: var(--suave); }
 .ac-boton { margin-top: 0; min-height: 40px; padding: 0 16px; }
 .ac-boton:disabled { opacity: .45; cursor: default; }
+
+/* ---------- actualizar ---------- */
+.barra-der { display: flex; align-items: center; gap: 8px; }
+#refrescar svg { transition: transform .4s ease; }
+#refrescar.girando svg { animation: girar .8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+.jalar { position: fixed; top: 64px; left: 50%; z-index: 30; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--capa-2); border: 1px solid var(--borde-2); transform: translateY(-50px);
+  transition: transform .2s ease; pointer-events: none; }
+.jalar span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--suave); border-top-color: transparent; }
+.jalar.listo span { border-color: var(--oro); border-top-color: transparent; }
+.jalar.cargando { transform: translateY(10px) !important; }
+.jalar.cargando span { animation: girar .8s linear infinite; border-color: var(--lavanda); border-top-color: transparent; }
