@@ -23,7 +23,7 @@
     const l = g.linea && probMomio(g.linea.ml_local), v = g.linea && probMomio(g.linea.ml_visita);
     return l != null && v != null ? l / (l + v) : null;
   }
-  const NOMBRE_VERSION = { igual: "modelo base", mejorada: "modelo ajustado", precisa: "modelo preciso (toma en cuenta la línea)" };
+  const NOMBRE_VERSION = { igual: "modelo base", mejorada: "modelo ajustado", precisa: "modelo preciso" };
   const hoyCDMX = () => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date());
   const hora = (iso) => new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const fechaLarga = (f) => {
