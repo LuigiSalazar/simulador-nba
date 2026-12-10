@@ -512,6 +512,18 @@ a.juego:focus-visible { outline: 1px solid var(--lavanda); outline-offset: 2px; 
 .mejores em { grid-area: c; font-style: normal; text-align: right; color: var(--crema); font-weight: 500; }
 .mejores small { grid-area: f; text-align: right; font-size: 11px; color: var(--suave); }
 .vacio-mejores { padding-bottom: 14px; }
+/* secciones y lo principal del día */
+.secciones { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: 420px; padding: 4px; margin: 0 0 14px; border-radius: 14px; background: var(--capa); border: 1px solid var(--borde); }
+.secciones a { display: grid; place-items: center; min-height: 42px; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--suave); }
+.secciones a[aria-current="page"] { background: var(--capa-3); color: var(--oro); }
+.principal { padding-bottom: 14px; }
+.principal h2 { font-size: 17px; font-weight: 600; color: var(--crema); margin-bottom: 12px; }
+.lp-rejilla { display: grid; gap: 16px; }
+.lp-col ol { margin-top: 2px; }
+.principal .punto.tenue { background: var(--suave); box-shadow: none; }
+.principal > .nota { margin-top: 12px; }
+.rec-jug { margin-bottom: 18px; }
+@media (min-width: 860px) { .lp-rejilla { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; } }
 /* picks de jugadores, en prueba */
 .jugadores { padding-bottom: 14px; }
 .jugadores .et { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -542,7 +554,7 @@ a.juego:focus-visible { outline: 1px solid var(--lavanda); outline-offset: 2px; 
 #refrescar svg { transition: transform .4s ease; }
 #refrescar.girando svg { animation: girar .8s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
-.jalar { position: fixed; top: 64px; left: 50%; z-index: 30; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%;
+.jalar { position: fixed; top: 64px; left: 50%; z-index: 19; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%;
   display: grid; place-items: center; background: var(--capa-2); border: 1px solid var(--borde-2); transform: translateY(-50px);
   transition: transform .2s ease; pointer-events: none; }
 .jalar span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--suave); border-top-color: transparent; }

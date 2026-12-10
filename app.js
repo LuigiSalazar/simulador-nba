@@ -168,6 +168,41 @@
     return "";
   }
 
+  // ---------------------------------------------------------------- secciones y selector de fecha
+  function secciones(sec, f) {
+    return `<nav class="secciones" aria-label="Secciones">${[["d", "Partidos"], ["j", "Jugadores"]]
+      .map(([k, t]) => `<a href="#/${k}/${esc(f)}" ${sec === k ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
+  }
+  function navFecha(fs, f) {
+    const i = fs.indexOf(f);
+    return `<div class="fecha-sel">
+        <button class="icono-btn" aria-label="Día anterior" ${i <= 0 ? "disabled" : ""} data-ir="${esc(fs[i - 1] || "")}">${ICONO.atras}</button>
+        <span class="fecha-txt">${ICONO.cal}${esc(fechaLarga(f))}</span>
+        <button class="icono-btn" aria-label="Día siguiente" ${i >= fs.length - 1 ? "disabled" : ""} data-ir="${esc(fs[i + 1] || "")}">${ICONO.sig}</button>
+      </div>`;
+  }
+
+  // ---------------------------------------------------------------- jugadores: picks en prueba con su propio récord
+  async function vistaJugadores(f) {
+    let fs = fechas();
+    if (!fs.length) { try { await cargarScript("datos/fechas.js"); } catch (e) { /* sin conexión */ } fs = fechas(); }
+    if (!window.SIMULADOR_JUGADORES) { try { await cargarScript("datos/jugadores.js"); } catch (e) { /* aún no hay */ } }
+    if (!fs.length) return estadoError("No se pudo cargar la lista de partidos.");
+    f = fs.includes(f) ? f : fechaInicial();
+    ESTADO.fecha = f;
+    const d = await cargarDia(f);
+    if (!d) return estadoError(`No se pudieron cargar los partidos del ${fechaLarga(f).toLowerCase()}.`);
+    pie(d);
+    const ps = d.partidos.map((g) => ({ g }));
+    $app.innerHTML = `<div class="vista">${secciones("j", f)}${navFecha(fs, f)}
+      <section class="dia-cab"><h1>Jugadores</h1><p class="sub"><span class="raya"></span>En prueba: todavía no está comprobado que ganen</p></section>
+      ${recordJugadores()}
+      ${picksJugadores(ps, f) || vacioHTML("No hay picks de jugadores este día", "Salen solo cuando el precio parece convenir.")}
+    </div>`;
+    conectarDia(f, "j");
+    revisarLesiones(d).then((cambio) => { if (cambio && ESTADO.fecha === f && location.hash.startsWith("#/j")) vistaJugadores(f); });
+  }
+
   // ---------------------------------------------------------------- inicio: partidos del día
   async function vistaDia(f) {
     let fs = fechas();
@@ -185,12 +220,7 @@
     const d = await cargarDia(f);
     if (!d) return estadoError(`No se pudieron cargar los partidos del ${fechaLarga(f).toLowerCase()}.`);
     pie(d);
-    const i = fs.indexOf(f);
-    const nav = `<div class="fecha-sel">
-        <button class="icono-btn" aria-label="Día anterior" ${i <= 0 ? "disabled" : ""} data-ir="${esc(fs[i - 1] || "")}">${ICONO.atras}</button>
-        <span class="fecha-txt">${ICONO.cal}${esc(fechaLarga(f))}</span>
-        <button class="icono-btn" aria-label="Día siguiente" ${i >= fs.length - 1 ? "disabled" : ""} data-ir="${esc(fs[i + 1] || "")}">${ICONO.sig}</button>
-      </div>`;
+    const nav = secciones("d", f) + navFecha(fs, f);
     if (!d.partidos.length) {
       $app.innerHTML = `<div class="vista">${nav}${vacioHTML("No hay partidos este día", "Cambia de fecha con las flechas.")}</div>`;
       conectarDia(f);
@@ -215,15 +245,14 @@
             .map(([k, t]) => `<button data-orden="${k}" aria-pressed="${ESTADO.orden === k}">${t}</button>`).join("")}
         </div>
       </section>
-      ${mejoresPicks(ps, f)}
-      ${picksJugadores(ps, f)}
-      ${avisosHTML()}
+      ${loPrincipal(ps, f)}
       ${comoVamos()}
+      ${avisosHTML()}
       <div class="rejilla">${ps.map((x) => tarjetaPartido(x.g, x.n, f)).join("")}</div>
     </div>`;
     conectarDia(f);
     conectarAvisos();
-    revisarLesiones(d).then((cambio) => { if (cambio && ESTADO.fecha === f && !location.hash.startsWith("#/p/")) vistaDia(f); });
+    revisarLesiones(d).then((cambio) => { if (cambio && ESTADO.fecha === f && !/^#\/[pj]\//.test(location.hash)) vistaDia(f); });
   }
 
 
@@ -295,14 +324,28 @@
     const a = ALERTAS[g.evento];
     return a ? `<p class="alerta"><i></i>En revisión: ${esc(a.join(", "))} ya no ${a.length > 1 ? "juegan" : "juega"} (ESPN lo confirmó después de la última simulación). El pick no se recomienda.</p>` : "";
   }
-  function mejoresPicks(ps, f) {
-    const lista = [];
-    ps.forEach(({ g, n }) => { if (!n || g.estado !== "pre") return; picksDe(g, n).filter((p) => p.nivel === "pick").forEach((p) => lista.push({ g, p })); });
-    if (!lista.length) return `<section class="mejores vacio-mejores"><p class="et">Mejores picks de hoy</p><p class="nota">Por ahora ningún spread o total llega al ${UMBRALES.pick} % de las simulaciones. Se revisa otra vez 1 hora y 30 minutos antes de cada partido.</p></section>`;
-    lista.sort((a, b) => b.p.pct - a.p.pct);
-    return `<section class="mejores"><p class="et">Mejores picks de hoy</p><ol>${lista.slice(0, 6).map(({ g, p }) => `
-      <li><a href="#/p/${esc(f)}/${esc(g.evento)}"><i class="punto"></i><b>${esc(p.texto)}</b><span>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span>
-      <em>${pct(p.pct)}</em><small>${esc(FASE[g.fase] || "")}</small></a></li>`).join("")}</ol></section>`;
+  // lo principal del día: resultado, spread y total más fuertes (aunque no lleguen a Pick, y se dice)
+  function loPrincipal(ps, f) {
+    const pend = ps.filter(({ g, n }) => n && g.estado === "pre");
+    const base = pend.length ? pend : ps.filter(({ n }) => n);
+    if (!base.length) return "";
+    const item = (g, txt, p, sub) => `<li><a href="#/p/${esc(f)}/${esc(g.evento)}"><i class="punto${p.nivel === "pick" ? "" : " tenue"}"></i><b>${esc(txt)}</b>
+      <span>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span><em>${pct(p.pct)}</em><small>${esc(sub)}</small></a></li>`;
+    const top = (xs) => xs.sort((a, b) => b.p.pct - a.p.pct).slice(0, 3);
+    const gan = top(base.map(({ g }) => ({ g, p: { pct: Math.max(g.prob_local, 1 - g.prob_local), nivel: ALERTAS[g.evento] ? "revision" : "gana" } })))
+      .map(({ g, p }) => item(g, `Gana ${g.prob_local >= 0.5 ? g.local.abrev : g.visita.abrev}`, p, p.nivel === "revision" ? "En revisión" : `${g.comun.away}-${g.comun.home}`));
+    const merc = (m) => top(base.flatMap(({ g, n }) => picksDe(g, n).filter((p) => p.mercado === m).map((p) => ({ g, p })))).map(({ g, p }) => item(g, p.texto, p, NIVEL_TXT[p.nivel]));
+    const hay = base.some(({ g, n }) => picksDe(g, n).some((p) => p.nivel === "pick"));
+    const col = (t, filas) => `<div class="lp-col"><p class="et">${t}</p>${filas.length ? `<ol>${filas.join("")}</ol>` : `<p class="nota">Todavía no hay línea.</p>`}</div>`;
+    return `<section class="mejores principal"><h2>${pend.length ? "Lo más fuerte del día" : "Así quedó el día"}</h2>
+      <div class="lp-rejilla">${col("Resultado", gan)}${col("Spread", merc("Spread"))}${col("Totales", merc("Total"))}</div>
+      <p class="nota">${hay ? `Pick = ${UMBRALES.pick} % o más de las simulaciones contra la línea.` : `Ningún spread o total llega a Pick (${UMBRALES.pick} %). Estos son los que más se acercan, no son recomendación de apuesta.`}</p></section>`;
+  }
+  function recordJugadores() {
+    const r = (window.SIMULADOR_JUGADORES || {}).record || {}, n = (r.gana || 0) + (r.pierde || 0);
+    return `<section class="tarjeta rec-jug"><p class="et">Récord de jugadores</p>${n
+      ? `<div class="rv-fila"><span>Desde el 10 de diciembre</span><b>${r.gana}-${r.pierde}</b><em>${pct(r.gana / n, 1)}</em><small>${r.unidades >= 0 ? "+" : ""}${num(r.unidades, 1)} u</small></div>`
+      : `<p class="nota">Aún sin resultados. Se califican al día siguiente.</p>`}</section>`;
   }
   // picks de jugadores (en prueba): un pick por jugador, con el precio del momento en que salió; récord aparte
   function picksJugadores(ps, f) {
@@ -324,12 +367,8 @@
     };
     const filas = todos.map(fila).filter(Boolean);
     if (!filas.length) return "";
-    const r = J.record || {}, n = (r.gana || 0) + (r.pierde || 0);
-    const rec = n ? `Van ${r.gana}-${r.pierde} (${r.unidades >= 0 ? "+" : ""}${num(r.unidades, 1)} u).` : "Aún sin resultados: se califican al día siguiente.";
     return `<section class="mejores jugadores"><p class="et">Picks de jugadores <span class="prueba">En prueba</span></p>
-      <p class="nota">${rec} Todavía no está comprobado que ganen.</p>
-      <ol>${filas.slice(0, 6).join("")}</ol>
-      ${filas.length > 6 ? `<details class="plegable"><summary>Ver los ${filas.length}</summary><ol>${filas.slice(6).join("")}</ol></details>` : ""}
+      <ol>${filas.join("")}</ol>
       <p class="nota">Línea y momio de DraftKings cuando salió el pick. Si tu casa da un número peor, ya no es el mismo pick.</p></section>`;
   }
   function comoVamos() {
@@ -340,10 +379,12 @@
     const pk = suma(r.total, "pick"), lg = suma(r.total, "ligero"), pk30 = suma(r["30d"], "pick");
     const gn = r.ganadores || {};
     const ganan = gn.partidos ? `<div class="rv-fila"><span>Ganadores acertados</span><b>${gn.aciertos} de ${gn.partidos}</b><em>${pct(gn.aciertos / gn.partidos, 1)}</em><small></small></div>${gn.partidos_linea ? `<div class="rv-fila"><span>Favorito de la casa</span><b>${gn.aciertos_linea} de ${gn.partidos_linea}</b><em>${pct(gn.aciertos_linea / gn.partidos_linea, 1)}</em><small></small></div>` : ""}` : "";
+    const inc = r.inclinaciones || {};
+    const filaI = (tit, s) => s && s.gana + s.pierde ? `<div class="rv-fila"><span>${tit}</span><b>${s.gana}-${s.pierde}${s.empate ? `-${s.empate}` : ""}</b><em>${pct(s.gana / (s.gana + s.pierde), 1)}</em><small></small></div>` : "";
     if (!ganan && !(pk.g + pk.p + lg.g + lg.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">El récord empezó de cero el ${esc(new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`)))}. Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
     const desde = r.desde ? ` desde el ${new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`))}` : "";
-    return `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos${esc(desde)}</summary>
-      ${ganan}${fila("Picks", pk)}${fila("Picks · últimos 30 días", pk30)}${fila("Ligeros", lg)}
+    return `<details class="tarjeta plegable como-vamos" open><summary>Cómo vamos${esc(desde)}</summary>
+      ${ganan}${filaI("Spread · todos los partidos", inc.spread)}${filaI("Totales · todos los partidos", inc.total)}${fila("Solo Picks", pk)}${pk30.g + pk30.p === pk.g + pk.p ? "" : fila("Picks · últimos 30 días", pk30)}${fila("Solo Ligeros", lg)}
       <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 por pick a −110. El simulador mide cada pick y cada semana ajusta sus umbrales solo si los datos lo justifican.</p></details>`;
   }
   async function revisarLesiones(d) {
@@ -372,8 +413,8 @@
     });
     return cambio;
   }
-  function conectarDia(f) {
-    $app.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => b.dataset.ir && (location.hash = `#/d/${b.dataset.ir}`)));
+  function conectarDia(f, sec = "d") {
+    $app.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => b.dataset.ir && (location.hash = `#/${sec}/${b.dataset.ir}`)));
     $app.querySelectorAll("[data-orden]").forEach((b) => b.addEventListener("click", () => { ESTADO.orden = b.dataset.orden; vistaDia(f); }));
   }
 
@@ -1128,9 +1169,9 @@
     const h = location.hash.replace(/^#\/?/, "").split("/");
     ESTADO.rep = null;
     window.scrollTo(0, 0);
-    const f = h[0] === "p" || h[0] === "d" ? h[1] : null;
+    const f = ["p", "d", "j"].includes(h[0]) ? h[1] : null;
     if (!f || !(window.SIMULADOR && window.SIMULADOR[f])) $app.innerHTML = esqueleto(h[0] === "p" ? "partido" : "dia");
-    const listo = h[0] === "p" && h[1] && h[2] ? vistaPartido(h[1], h[2]) : vistaDia(h[0] === "d" ? h[1] : null);
+    const listo = h[0] === "p" && h[1] && h[2] ? vistaPartido(h[1], h[2]) : h[0] === "j" ? vistaJugadores(h[1]) : vistaDia(h[0] === "d" ? h[1] : null);
     return Promise.resolve(listo).catch(() => estadoError("Ocurrió un error al mostrar la página."));
   }
   async function revisar() {
@@ -1143,7 +1184,7 @@
     const h = location.hash.replace(/^#\/?/, "").split("/");
     if (h[0] === "p") return; // en un partido no se interrumpe la simulación; se ve al volver
     const y = window.scrollY;
-    await vistaDia(f);
+    await (h[0] === "j" ? vistaJugadores(f) : vistaDia(f));
     window.scrollTo(0, y);
   }
   // datos siempre frescos (sin caché): lista de días y récord antes de pintar
