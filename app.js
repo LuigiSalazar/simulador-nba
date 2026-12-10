@@ -216,6 +216,7 @@
         </div>
       </section>
       ${mejoresPicks(ps, f)}
+      ${picksJugadores(ps, f)}
       ${avisosHTML()}
       ${comoVamos()}
       <div class="rejilla">${ps.map((x) => tarjetaPartido(x.g, x.n, f)).join("")}</div>
@@ -302,6 +303,34 @@
     return `<section class="mejores"><p class="et">Mejores picks de hoy</p><ol>${lista.slice(0, 6).map(({ g, p }) => `
       <li><a href="#/p/${esc(f)}/${esc(g.evento)}"><i class="punto"></i><b>${esc(p.texto)}</b><span>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span>
       <em>${pct(p.pct)}</em><small>${esc(FASE[g.fase] || "")}</small></a></li>`).join("")}</ol></section>`;
+  }
+  // picks de jugadores (en prueba): un pick por jugador, con el precio del momento en que salió; récord aparte
+  function picksJugadores(ps, f) {
+    const J = window.SIMULADOR_JUGADORES;
+    const todos = (J && J.dias && J.dias[f]) || [];
+    if (!todos.length) return "";
+    const juegos = Object.fromEntries(ps.map(({ g }) => [g.evento, g]));
+    const RES = { gana: "Ganó", pierde: "Perdió", empate: "Empate", nulo: "No jugó" };
+    const corto = (n) => { const a = String(n).split(" "); return `${a[0][0]}. ${a.slice(1).join(" ")}`; };
+    const fila = (x) => {
+      const g = juegos[x.evento];
+      if (!g) return "";
+      const fuera = !x.resultado && (x.fuera || (ALERTAS[x.evento] || []).some((n) => n === corto(x.jugador)));
+      const fin = x.resultado ? `${RES[x.resultado]}${x.real != null ? ` · hizo ${num(x.real, 0)}` : ""}`
+        : fuera ? "No juega: no cuenta" : x.ahora && g.estado === "pre" ? `Ahora: ${x.ahora.linea} (${momioTxt(x.ahora.momio)})` : "";
+      return `<li class="${x.resultado ? `pj-${esc(x.resultado)}` : fuera ? "pj-fuera" : ""}"><a href="#/p/${esc(f)}/${esc(x.evento)}"><i class="punto"></i><b>${esc(x.jugador)}</b>
+        <span><strong>${esc(x.texto)}</strong>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span>
+        <em>${momioTxt(x.momio)}</em><small>${esc(fin || `${pct(x.prob)} prob.`)}</small></a></li>`;
+    };
+    const filas = todos.map(fila).filter(Boolean);
+    if (!filas.length) return "";
+    const r = J.record || {}, n = (r.gana || 0) + (r.pierde || 0);
+    const rec = n ? `Van ${r.gana}-${r.pierde} (${r.unidades >= 0 ? "+" : ""}${num(r.unidades, 1)} u).` : "Aún sin resultados: se califican al día siguiente.";
+    return `<section class="mejores jugadores"><p class="et">Picks de jugadores <span class="prueba">En prueba</span></p>
+      <p class="nota">${rec} Todavía no está comprobado que ganen.</p>
+      <ol>${filas.slice(0, 6).join("")}</ol>
+      ${filas.length > 6 ? `<details class="plegable"><summary>Ver los ${filas.length}</summary><ol>${filas.slice(6).join("")}</ol></details>` : ""}
+      <p class="nota">Línea y momio de DraftKings cuando salió el pick. Si tu casa da un número peor, ya no es el mismo pick.</p></section>`;
   }
   function comoVamos() {
     const r = window.SIMULADOR_RECORD;
@@ -1105,7 +1134,7 @@
     return Promise.resolve(listo).catch(() => estadoError("Ocurrió un error al mostrar la página."));
   }
   async function revisar() {
-    try { await cargarScript("datos/fechas.js"); await cargarScript("datos/record.js"); } catch (e) { /* sin cambios */ }
+    try { await cargarScript("datos/fechas.js"); await cargarScript("datos/record.js"); await cargarScript("datos/jugadores.js").catch(() => {}); } catch (e) { /* sin cambios */ }
     const f = ESTADO.fecha;
     if (!f) return;
     const antes = window.SIMULADOR && window.SIMULADOR[f] && window.SIMULADOR[f].actualizado;
@@ -1119,7 +1148,7 @@
   }
   // datos siempre frescos (sin caché): lista de días y récord antes de pintar
   async function datosFrescos(dia) {
-    await Promise.all([cargarScript("datos/fechas.js").catch(() => {}), cargarScript("datos/record.js").catch(() => {})]);
+    await Promise.all([cargarScript("datos/fechas.js").catch(() => {}), cargarScript("datos/record.js").catch(() => {}), cargarScript("datos/jugadores.js").catch(() => {})]);
     if (dia) await cargarDia(dia, true);
   }
   async function actualizarTodo() {
