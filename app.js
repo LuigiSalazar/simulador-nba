@@ -23,7 +23,7 @@
     const l = g.linea && probMomio(g.linea.ml_local), v = g.linea && probMomio(g.linea.ml_visita);
     return l != null && v != null ? l / (l + v) : null;
   }
-  const NOMBRE_VERSION = { igual: "modelo base", mejorada: "modelo ajustado" };
+  const NOMBRE_VERSION = { igual: "modelo base", mejorada: "modelo ajustado", precisa: "modelo preciso (toma en cuenta la línea)" };
   const hoyCDMX = () => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date());
   const hora = (iso) => new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const fechaLarga = (f) => {
@@ -309,10 +309,12 @@
     const suma = (obj, nivel) => Object.entries(obj || {}).filter(([k]) => k.startsWith(nivel + "|")).reduce((a, [, v]) => ({ g: a.g + v.gana, p: a.p + v.pierde, e: a.e + v.empate, u: a.u + v.unidades }), { g: 0, p: 0, e: 0, u: 0 });
     const fila = (t, s) => s.g + s.p ? `<div class="rv-fila"><span>${t}</span><b>${s.g}-${s.p}${s.e ? `-${s.e}` : ""}</b><em>${pct(s.g / (s.g + s.p), 1)}</em><small>${s.u >= 0 ? "+" : ""}${num(s.u, 1)} u</small></div>` : "";
     const pk = suma(r.total, "pick"), lg = suma(r.total, "ligero"), pk30 = suma(r["30d"], "pick");
-    if (!(pk.g + pk.p + lg.g + lg.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">El récord empezó de cero el ${esc(new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`)))}. Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
+    const gn = r.ganadores || {};
+    const ganan = gn.partidos ? `<div class="rv-fila"><span>Ganadores acertados</span><b>${gn.aciertos} de ${gn.partidos}</b><em>${pct(gn.aciertos / gn.partidos, 1)}</em><small></small></div>${gn.partidos_linea ? `<div class="rv-fila"><span>Favorito de la casa</span><b>${gn.aciertos_linea} de ${gn.partidos_linea}</b><em>${pct(gn.aciertos_linea / gn.partidos_linea, 1)}</em><small></small></div>` : ""}` : "";
+    if (!ganan && !(pk.g + pk.p + lg.g + lg.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">El récord empezó de cero el ${esc(new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`)))}. Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
     const desde = r.desde ? ` desde el ${new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`))}` : "";
     return `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos${esc(desde)}</summary>
-      ${fila("Picks", pk)}${fila("Picks · últimos 30 días", pk30)}${fila("Ligeros", lg)}
+      ${ganan}${fila("Picks", pk)}${fila("Picks · últimos 30 días", pk30)}${fila("Ligeros", lg)}
       <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 por pick a −110. El simulador mide cada pick y cada semana ajusta sus umbrales solo si los datos lo justifican.</p></details>`;
   }
   async function revisarLesiones(d) {
