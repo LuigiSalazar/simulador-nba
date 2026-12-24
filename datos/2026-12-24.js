@@ -1,0 +1,1 @@
+window.SIMULADOR=window.SIMULADOR||{};window.SIMULADOR["2026-12-24"]={"fecha":"2026-12-24","partidos":[],"version":"igual","modo":"normal","umbrales":{"pick":60,"ligero":55},"actualizado":"2026-12-24T15:05:44Z"};
