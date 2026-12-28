@@ -281,7 +281,7 @@
       btn.disabled = !["activo", "inactivo"].includes(e);
       btn.textContent = e === "activo" ? "Desactivar" : "Activar";
       btn.classList.toggle("sec", e === "activo");
-      est.textContent = msg || { activo: "Activas en este celular: te llega cada pick ~25 min antes de su partido.", inactivo: "Te llega cada pick, uno por uno, ~25 min antes de su partido.",
+      est.textContent = msg || { activo: "Activas en este celular: cada pick ~25 min antes de su partido y, al terminar, si se ganó.", inactivo: "Te llega cada pick ~25 min antes de su partido y, al terminar, si se ganó.",
         bloqueado: "Las bloqueaste para esta página.", ios: "En iPhone primero instala la app.", no: "Este navegador no las admite (en Android usa Chrome)." }[e];
       ayuda.hidden = !["ios", "bloqueado"].includes(e);
       ayuda.innerHTML = e === "ios" ? "En Safari toca <b>Compartir</b> → <b>Agregar a inicio</b>, abre el Simulador desde ese ícono y vuelve a tocar <b>Activar</b> (iOS 16.4 o más reciente)."
@@ -305,7 +305,7 @@
         const nueva = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ABytes(VAPID_PUBLICA) });
         const res = await fetch(API_AVISOS, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: nueva.toJSON() }) });
         if (!res.ok) throw new Error("No se pudo guardar");
-        pintar("activo", "¡Listo! Te llegará cada pick ~25 min antes de su partido.");
+        pintar("activo", "¡Listo! Te llegará cada pick ~25 min antes de su partido y, al terminar, si se ganó.");
       } catch (e) {
         pintar(await estadoAvisos(), "No se pudo activar. Revisa tu conexión e inténtalo otra vez.");
       }
