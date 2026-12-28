@@ -129,12 +129,20 @@
   const logo = (eq, tam = 36) => `<span class="logo" style="--t:${tam}px"><img src="${esc(logoURL(eq))}" data-normal="${esc(logoURL(eq, false))}"
     alt="" width="${tam}" height="${tam}" decoding="async" onerror="logoFallo(this)"><span class="logo-txt">${esc(eq.abrev)}</span></span>`;
 
-  // niveles (mismos umbrales que modelo/picks_pagina.py): Pick ≥ 60 % de simulaciones, Ligero 55-59 %, Sin ventaja < 55 %
-  let UMBRALES = { pick: 60, ligero: 55 }; // los ajusta el aprendizaje semanal (vienen en los datos del día)
+  // Escala de unidades (decisión de la usuaria, 28-dic-2026; la manda la nube en record.js y esta es la de respaldo,
+  // igual a nube/escala.py): spreads 53-59 % → 1 U, 60-69 % → 2 U, 70 %+ → 3 U; totales 55-59 % → 2 U, 60-69 % → 3 U,
+  // 70-74 % → 4 U, 75 %+ → 5 U. Pick = lo que llega a la escala.
+  const ESCALA_BASE = { spread: [[70, 3], [60, 2], [53, 1]], total: [[75, 5], [70, 4], [60, 3], [55, 2]] };
+  const escala = () => (window.SIMULADOR_RECORD && window.SIMULADOR_RECORD.escala) || ESCALA_BASE;
   const ALERTAS = {}; // evento → jugadores que ESPN ya marca fuera después de la última simulación
-  // Desde el 28-dic-2026 (decisión de la usuaria): Pick = 55 % o más, con unidades 55-59 % → 1 U, 60-69 % → 2 U, 70 %+ → 3 U
-  const nivelDe = (p) => (Math.round(100 * p) >= UMBRALES.ligero ? "pick" : "sin");
-  const unidadesDe = (p) => { const r = Math.round(100 * p); return r >= 70 ? 3 : r >= 60 ? 2 : 1; };
+  const unidadesDe = (mercado, p) => {
+    const r = Math.round(100 * p), f = (escala()[mercado === "Spread" ? "spread" : "total"] || []).find(([d]) => r >= d);
+    return f ? f[1] : 0;
+  };
+  const maxU = () => Math.max(...Object.values(escala()).flatMap((l) => l.map(([, u]) => u)));
+  const escalaTxt = (l) => l.slice().sort((a, b) => a[0] - b[0])
+    .map(([d, u], i, arr) => `${i < arr.length - 1 ? `${d}-${arr[i + 1][0] - 1} %` : `${d} % o más`} → ${u} U`).join(" · ");
+  const nivelDe = (mercado, p) => (unidadesDe(mercado, p) ? "pick" : "sin");
   const NIVEL_TXT = { pick: "Pick", ligero: "Ligero", sin: "Sin ventaja", revision: "En revisión" };
   function picksDe(g, n) {
     if (!n || !n.spread) return [];
@@ -145,9 +153,9 @@
     const out = [];
     const sp = n.spread, por = Math.round(Math.abs(n.margen));
     const fav = n.margen >= 0 ? g.local.abrev : g.visita.abrev;
-    out.push({ mercado: "Spread", lado: sp.lado, linea: sp.linea, nivel: nivelDe(sp.pct), texto: textoSpread(g, sp.lado, sp.linea), pct: sp.pct,
+    out.push({ mercado: "Spread", lado: sp.lado, linea: sp.linea, nivel: nivelDe("Spread", sp.pct), texto: textoSpread(g, sp.lado, sp.linea), pct: sp.pct,
       tenemos: por ? `Tenemos ${fav} por ${por}` : "Tenemos un partido parejo" });
-    if (n.tot) out.push({ mercado: "Total", lado: n.tot.lado, linea: n.tot.linea, nivel: nivelDe(n.tot.pct), texto: `${n.tot.lado === "Over" ? "Altas" : "Bajas"} ${linea(n.tot.linea)}`,
+    if (n.tot) out.push({ mercado: "Total", lado: n.tot.lado, linea: n.tot.linea, nivel: nivelDe("Total", n.tot.pct), texto: `${n.tot.lado === "Over" ? "Altas" : "Bajas"} ${linea(n.tot.linea)}`,
       pct: n.tot.pct, tenemos: `Tenemos ${Math.round(n.total)}` });
     return out;
   }
@@ -166,7 +174,7 @@
     const ps = picksDe(g, n);
     if (!ps.length) return `<p class="sin-linea">Todavía no hay línea de DraftKings.</p>`;
     const caja = (p) => {
-      const res = p.nivel === "pick" ? resultadoPick(g, p) : null, u = unidadesDe(p.pct);
+      const res = p.nivel === "pick" ? resultadoPick(g, p) : null, u = unidadesDe(p.mercado, p.pct);
       return `<div class="pk pk-${p.nivel}${res ? ` pk-${res}` : ""}">
         <span class="pk-et">${p.mercado}${p.nivel === "pick" ? `<span class="pk-u">${u} U</span>` : ""}</span>
         <b>${esc(p.texto)}</b>
@@ -320,7 +328,7 @@
       <div class="tk-vacio"><p>Todavía no hay simulaciones de este día.</p></div></section>`;
     const ORDEN = { pre: 0, in: 1, post: 2 };
     const lista = conNum.flatMap(({ g, n }) => picksDe(g, n).filter((p) => p.nivel === "pick" || p.nivel === "revision")
-      .map((p) => ({ g, p, u: unidadesDe(p.pct), res: p.nivel === "pick" ? resultadoPick(g, p) : null })))
+      .map((p) => ({ g, p, u: unidadesDe(p.mercado, p.pct), res: p.nivel === "pick" ? resultadoPick(g, p) : null })))
       .sort((a, b) => (ORDEN[a.g.estado] ?? 0) - (ORDEN[b.g.estado] ?? 0) || a.g.inicio_utc.localeCompare(b.g.inicio_utc) || b.p.pct - a.p.pct);
     const calif = lista.filter((x) => x.res), pend = lista.filter((x) => !x.res && x.p.nivel === "pick");
     const gan = calif.filter((x) => x.res === "gana").length, per = calif.filter((x) => x.res === "pierde").length, emp = calif.length - gan - per;
@@ -339,7 +347,7 @@
         <div class="tk-top"><span class="tk-eq">${logo(g.visita, 22)}<span>${esc(g.visita.abrev)} <i>@</i> ${esc(g.local.abrev)}</span>${logo(g.local, 22)}</span>${estado}</div>
         <div class="tk-main"><div class="tk-txt"><small>${p.mercado}</small><b>${esc(p.texto)}</b></div>
           ${rev ? "" : `<span class="tk-u" aria-label="${u} ${u === 1 ? "unidad" : "unidades"}"><b>${u}</b>U</span>`}</div>
-        <div class="tk-pie"><span class="tk-medidor" aria-hidden="true">${[1, 2, 3].map((k) => `<i${!rev && k <= u ? ' class="on"' : ""}></i>`).join("")}</span>
+        <div class="tk-pie"><span class="tk-medidor" aria-hidden="true">${Array.from({ length: maxU() }, (_, i) => `<i${!rev && i < u ? ' class="on"' : ""}></i>`).join("")}</span>
           <span>${pct(p.pct)} de las simulaciones</span></div>
       </a></li>`;
     };
@@ -348,11 +356,12 @@
     return `<section class="bloque picks-dia">
       <div class="bloque-cab"><h2>${titulo}</h2>${resumen ? `<span class="bloque-res">${resumen}</span>` : ""}</div>
       ${lista.length ? `<ol class="tickets">${lista.map(ticket).join("")}</ol>` : `<div class="tk-vacio"><p>${vacio}</p></div>`}
-      <p class="nota">Pick = ${UMBRALES.ligero} % o más de las simulaciones contra la línea de DraftKings. Unidades: ${UMBRALES.ligero}-59 % → 1 U · 60-69 % → 2 U · 70 % o más → 3 U.</p>
+      <p class="nota">Unidades según el % de las simulaciones contra la línea de DraftKings. Spread: ${escalaTxt(escala().spread)}. Total: ${escalaTxt(escala().total)}.</p>
     </section>`;
   }
   function comoVamos() {
-    // Solo el récord de los picks que se juegan (pick y ligero desde el 28-dic-2026). Lo demás se mide por dentro, no se muestra.
+    // Solo el récord de los picks que se juegan (los que llegan a la escala de unidades; "ligero" solo existe en récords
+    // viejos guardados en caché). Lo demás se mide por dentro, no se muestra.
     const r = window.SIMULADOR_RECORD;
     if (!r || !r.total) return "";
     const suma = (obj, nivel) => Object.entries(obj || {}).filter(([k]) => k.startsWith(nivel + "|")).reduce((a, [, v]) => ({ g: a.g + v.gana, p: a.p + v.pierde, e: a.e + v.empate, u: a.u + v.unidades }), { g: 0, p: 0, e: 0, u: 0 });
@@ -364,7 +373,7 @@
     return `<section class="tarjeta cv"><h2 class="cv-tit">Cómo vamos</h2>
       <div class="cv-tiles">${tile(`${pk.g}-${pk.p}${pk.e ? `-${pk.e}` : ""}`, "Récord")}${tile(pct(pk.g / dec, 1), "Acierto")}${tile(uTxt(pk.u), "Unidades", pk.u > 0.04 ? "pos" : pk.u < -0.04 ? "neg" : "")}</div>
       ${d30 && d30 !== dec ? `<p class="cv-30">Últimos 30 días: <b>${pk30.g}-${pk30.p}</b> · ${pct(pk30.g / d30, 1)} · ${uTxt(pk30.u)}</p>` : ""}
-      <p class="nota">Picks calificados contra la línea de DraftKings, de 1 a 3 U cada uno, a momio −110. Para ganar hace falta acertar más de 52.4 %.</p></section>`;
+      <p class="nota">Picks calificados contra la línea de DraftKings, de 1 a ${maxU()} U cada uno, a momio −110. Para ganar hace falta acertar más de 52.4 %.</p></section>`;
   }
   async function revisarLesiones(d) {
     const pend = d.partidos.filter((g) => g.estado === "pre" && !g.sin_simular && g.jugadores);
@@ -442,7 +451,6 @@
   }
 
   function pie(d) {
-    if (d.umbrales) UMBRALES = { ...UMBRALES, ...d.umbrales };
     document.getElementById("version").textContent = NOMBRE_VERSION[d.version] || "modelo";
     const t = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, dateStyle: "medium", timeStyle: "short" }).format(new Date(d.actualizado));
     document.getElementById("actualizado").textContent = `Simulado el ${t} (hora de Ciudad de México).`;
