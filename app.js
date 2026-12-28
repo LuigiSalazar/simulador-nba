@@ -132,7 +132,9 @@
   // niveles (mismos umbrales que modelo/picks_pagina.py): Pick ≥ 60 % de simulaciones, Ligero 55-59 %, Sin ventaja < 55 %
   let UMBRALES = { pick: 60, ligero: 55 }; // los ajusta el aprendizaje semanal (vienen en los datos del día)
   const ALERTAS = {}; // evento → jugadores que ESPN ya marca fuera después de la última simulación
-  const nivelDe = (p) => (Math.round(100 * p) >= UMBRALES.pick ? "pick" : "sin"); // los ligeros no se muestran (decisión de la usuaria, 28-dic-2026)
+  // Desde el 28-dic-2026 (decisión de la usuaria): Pick = 55 % o más, con unidades 55-59 % → 1 U, 60-69 % → 2 U, 70 %+ → 3 U
+  const nivelDe = (p) => (Math.round(100 * p) >= UMBRALES.ligero ? "pick" : "sin");
+  const unidadesDe = (p) => { const r = Math.round(100 * p); return r >= 70 ? 3 : r >= 60 ? 2 : 1; };
   const NIVEL_TXT = { pick: "Pick", ligero: "Ligero", sin: "Sin ventaja", revision: "En revisión" };
   function picksDe(g, n) {
     if (!n || !n.spread) return [];
@@ -155,7 +157,7 @@
     const caja = (p) => `<div class="pk pk-${p.nivel}">${p.nivel === "pick" ? '<i class="punto" aria-hidden="true"></i>' : ""}
         <span class="pk-et">${p.mercado}</span>
         <b>${esc(p.texto)}</b>
-        <span class="pk-p"><em>${NIVEL_TXT[p.nivel]}</em> · ${pct(p.pct)}${p.nivel === "sin" ? "" : " de sims"}</span>
+        <span class="pk-p"><em>${NIVEL_TXT[p.nivel]}${p.nivel === "pick" ? ` · ${unidadesDe(p.pct)} U` : ""}</em> · ${pct(p.pct)}${p.nivel === "sin" ? "" : " de sims"}</span>
         <span class="pk-t">${esc(p.tenemos)}</span>
       </div>`;
     const ml = g.linea && g.linea.ml_local != null
@@ -324,22 +326,19 @@
     const a = ALERTAS[g.evento];
     return a ? `<p class="alerta"><i></i>En revisión: ${esc(a.join(", "))} ya no ${a.length > 1 ? "juegan" : "juega"} (ESPN lo confirmó después de la última simulación). El pick no se recomienda.</p>` : "";
   }
-  // lo principal del día: resultado, spread y total más fuertes (aunque no lleguen a Pick, y se dice)
+  // picks del día (solo los que se juegan, con sus unidades), por hora
   function loPrincipal(ps, f) {
     const pend = ps.filter(({ g, n }) => n && g.estado === "pre");
     const base = pend.length ? pend : ps.filter(({ n }) => n);
     if (!base.length) return "";
-    const item = (g, txt, p, sub) => `<li><a href="#/p/${esc(f)}/${esc(g.evento)}"><i class="punto${p.nivel === "pick" ? "" : " tenue"}"></i><b>${esc(txt)}</b>
-      <span>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span><em>${pct(p.pct)}</em><small>${esc(sub)}</small></a></li>`;
-    const top = (xs) => xs.sort((a, b) => b.p.pct - a.p.pct).slice(0, 3);
-    const gan = top(base.map(({ g }) => ({ g, p: { pct: Math.max(g.prob_local, 1 - g.prob_local), nivel: ALERTAS[g.evento] ? "revision" : "gana" } })))
-      .map(({ g, p }) => item(g, `Gana ${g.prob_local >= 0.5 ? g.local.abrev : g.visita.abrev}`, p, p.nivel === "revision" ? "En revisión" : `${g.comun.away}-${g.comun.home}`));
-    const merc = (m) => top(base.flatMap(({ g, n }) => picksDe(g, n).filter((p) => p.mercado === m).map((p) => ({ g, p })))).map(({ g, p }) => item(g, p.texto, p, NIVEL_TXT[p.nivel]));
-    const hay = base.some(({ g, n }) => picksDe(g, n).some((p) => p.nivel === "pick"));
-    const col = (t, filas) => `<div class="lp-col"><p class="et">${t}</p>${filas.length ? `<ol>${filas.join("")}</ol>` : `<p class="nota">Todavía no hay línea.</p>`}</div>`;
-    return `<section class="mejores principal"><h2>${pend.length ? "Lo más fuerte del día" : "Así quedó el día"}</h2>
-      <div class="lp-rejilla">${col("Resultado", gan)}${col("Spread", merc("Spread"))}${col("Totales", merc("Total"))}</div>
-      <p class="nota">${hay ? `Pick = ${UMBRALES.pick} % o más de las simulaciones contra la línea.` : `Ningún spread o total llega a Pick (${UMBRALES.pick} %). Estos son los que más se acercan, no son recomendación de apuesta.`}</p></section>`;
+    const lista = base.flatMap(({ g, n }) => picksDe(g, n).filter((p) => p.nivel === "pick" || p.nivel === "revision").map((p) => ({ g, p })))
+      .sort((a, b) => a.g.inicio_utc.localeCompare(b.g.inicio_utc) || b.p.pct - a.p.pct);
+    const item = ({ g, p }) => `<li><a href="#/p/${esc(f)}/${esc(g.evento)}"><i class="punto${p.nivel === "pick" ? "" : " tenue"}"></i><b>${esc(p.texto)}</b>
+      <span>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span><em>${p.nivel === "pick" ? `${unidadesDe(p.pct)} U` : "En revisión"}</em><small>${pct(p.pct)} de sims</small></a></li>`;
+    const u = lista.filter(({ p }) => p.nivel === "pick").reduce((a, { p }) => a + unidadesDe(p.pct), 0);
+    return `<section class="mejores principal"><h2>${pend.length ? "Picks de hoy" : "Picks del día"}${lista.length ? ` · ${lista.length}` : ""}</h2>
+      ${lista.length ? `<ol class="lp-picks">${lista.map(item).join("")}</ol>` : `<p class="nota">${pend.length ? "Todavía no hay picks. Se revisa cada partido hasta ~25 min antes de que empiece." : "Este día no hubo picks."}</p>`}
+      <p class="nota">Pick = ${UMBRALES.ligero} % o más de las simulaciones contra la línea de DraftKings. Unidades: 55-59 % → 1 U · 60-69 % → 2 U · 70 % o más → 3 U.${lista.length ? ` Total: ${u} U.` : ""}</p></section>`;
   }
   function recordJugadores() {
     const r = (window.SIMULADOR_JUGADORES || {}).record || {}, n = (r.gana || 0) + (r.pierde || 0);
@@ -377,11 +376,12 @@
     if (!r || !r.total) return "";
     const suma = (obj, nivel) => Object.entries(obj || {}).filter(([k]) => k.startsWith(nivel + "|")).reduce((a, [, v]) => ({ g: a.g + v.gana, p: a.p + v.pierde, e: a.e + v.empate, u: a.u + v.unidades }), { g: 0, p: 0, e: 0, u: 0 });
     const fila = (t, s) => s.g + s.p ? `<div class="rv-fila"><span>${t}</span><b>${s.g}-${s.p}${s.e ? `-${s.e}` : ""}</b><em>${pct(s.g / (s.g + s.p), 1)}</em><small>${s.u >= 0 ? "+" : ""}${num(s.u, 1)} u</small></div>` : "";
-    const pk = suma(r.total, "pick"), pk30 = suma(r["30d"], "pick");
+    const ambos = (obj) => { const a = suma(obj, "pick"), b = suma(obj, "ligero"); return { g: a.g + b.g, p: a.p + b.p, e: a.e + b.e, u: a.u + b.u }; };
+    const pk = ambos(r.total), pk30 = ambos(r["30d"]);
     if (!(pk.g + pk.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
     return `<details class="tarjeta plegable como-vamos" open><summary>Cómo vamos</summary>
       ${fila("Picks", pk)}${pk30.g + pk30.p === pk.g + pk.p ? "" : fila("Picks · últimos 30 días", pk30)}
-      <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 por pick a −110.</p></details>`;
+      <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 a 3 U por pick según el % de simulaciones, a momio −110.</p></details>`;
   }
   async function revisarLesiones(d) {
     const pend = d.partidos.filter((g) => g.estado === "pre" && !g.sin_simular && g.jugadores);

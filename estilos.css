@@ -524,6 +524,8 @@ a.juego:focus-visible { outline: 1px solid var(--lavanda); outline-offset: 2px; 
 .principal > .nota { margin-top: 12px; }
 .rec-jug { margin-bottom: 18px; }
 @media (min-width: 860px) { .lp-rejilla { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; } }
+.lp-picks em { color: var(--oro); font-weight: 700; }
+@media (min-width: 860px) { .lp-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; } .lp-picks li:nth-child(2) a { border-top: none; } }
 /* picks de jugadores, en prueba */
 .jugadores { padding-bottom: 14px; }
 .jugadores .et { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
