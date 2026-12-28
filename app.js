@@ -23,7 +23,7 @@
     const l = g.linea && probMomio(g.linea.ml_local), v = g.linea && probMomio(g.linea.ml_visita);
     return l != null && v != null ? l / (l + v) : null;
   }
-  const NOMBRE_VERSION = { igual: "modelo base", mejorada: "modelo ajustado", precisa: "modelo preciso" };
+  const NOMBRE_VERSION = { igual: "modelo base", mejorada: "modelo ajustado", precisa: "modelo preciso", adaptada: "modelo afinado" };
   const hoyCDMX = () => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date());
   const hora = (iso) => new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const fechaLarga = (f) => {
@@ -145,23 +145,37 @@
     const out = [];
     const sp = n.spread, por = Math.round(Math.abs(n.margen));
     const fav = n.margen >= 0 ? g.local.abrev : g.visita.abrev;
-    out.push({ mercado: "Spread", nivel: nivelDe(sp.pct), texto: textoSpread(g, sp.lado, sp.linea), pct: sp.pct,
+    out.push({ mercado: "Spread", lado: sp.lado, linea: sp.linea, nivel: nivelDe(sp.pct), texto: textoSpread(g, sp.lado, sp.linea), pct: sp.pct,
       tenemos: por ? `Tenemos ${fav} por ${por}` : "Tenemos un partido parejo" });
-    if (n.tot) out.push({ mercado: "Total", nivel: nivelDe(n.tot.pct), texto: `${n.tot.lado === "Over" ? "Altas" : "Bajas"} ${linea(n.tot.linea)}`,
+    if (n.tot) out.push({ mercado: "Total", lado: n.tot.lado, linea: n.tot.linea, nivel: nivelDe(n.tot.pct), texto: `${n.tot.lado === "Over" ? "Altas" : "Bajas"} ${linea(n.tot.linea)}`,
       pct: n.tot.pct, tenemos: `Tenemos ${Math.round(n.total)}` });
     return out;
   }
+  // resultado de un pick con el marcador final (provisional en la página; la calificación oficial la hace la nube)
+  function resultadoPick(g, p) {
+    if (g.estado !== "post" || !g.real) return null;
+    const L = Number(g.real.local), V = Number(g.real.visita);
+    if (!Number.isFinite(L) || !Number.isFinite(V)) return null;
+    const x = p.mercado === "Spread" ? (p.lado === "L" ? 1 : -1) * (L - V + p.linea) : (p.lado === "Over" ? 1 : -1) * (L + V - p.linea);
+    return x > 0 ? "gana" : x < 0 ? "pierde" : "empate";
+  }
+  const RES_TXT = { gana: "Ganó", pierde: "Perdió", empate: "Empate" };
+  const uDe = (res, u) => (res === "gana" ? u * 0.9091 : res === "pierde" ? -u : 0); // a momio −110
+  const uTxt = (x) => `${x > 0.04 ? "+" : x < -0.04 ? "−" : ""}${num(Math.abs(x), 1)} U`;
   function mercados(g, n) {
     const ps = picksDe(g, n);
     if (!ps.length) return `<p class="sin-linea">Todavía no hay línea de DraftKings.</p>`;
-    const caja = (p) => `<div class="pk pk-${p.nivel}">${p.nivel === "pick" ? '<i class="punto" aria-hidden="true"></i>' : ""}
-        <span class="pk-et">${p.mercado}</span>
+    const caja = (p) => {
+      const res = p.nivel === "pick" ? resultadoPick(g, p) : null, u = unidadesDe(p.pct);
+      return `<div class="pk pk-${p.nivel}${res ? ` pk-${res}` : ""}">
+        <span class="pk-et">${p.mercado}${p.nivel === "pick" ? `<span class="pk-u">${u} U</span>` : ""}</span>
         <b>${esc(p.texto)}</b>
-        <span class="pk-p"><em>${NIVEL_TXT[p.nivel]}${p.nivel === "pick" ? ` · ${unidadesDe(p.pct)} U` : ""}</em> · ${pct(p.pct)}${p.nivel === "sin" ? "" : " de sims"}</span>
+        <span class="pk-p">${res ? `<em class="res-${res}">${RES_TXT[res]} · ${uTxt(uDe(res, u))}</em>` : `<em>${NIVEL_TXT[p.nivel]}</em> · ${pct(p.pct)}${p.nivel === "sin" ? "" : " de sims"}`}</span>
         <span class="pk-t">${esc(p.tenemos)}</span>
       </div>`;
+    };
     const ml = g.linea && g.linea.ml_local != null
-      ? `<p class="ml-linea"><span>Ganador · DraftKings</span><b>${esc(g.visita.abrev)} ${momioTxt(g.linea.ml_visita)}</b><b>${esc(g.local.abrev)} ${momioTxt(g.linea.ml_local)}</b></p>` : "";
+      ? `<p class="ml-linea"><span>Ganador · DK</span><b>${esc(g.visita.abrev)} ${momioTxt(g.linea.ml_visita)}</b><b>${esc(g.local.abrev)} ${momioTxt(g.linea.ml_local)}</b></p>` : "";
     return `<div class="picks2">${ps.map(caja).join("")}</div>${ml}`;
   }
   function estadoChip(g) {
@@ -170,42 +184,23 @@
     return "";
   }
 
-  // ---------------------------------------------------------------- secciones y selector de fecha
-  function secciones(sec, f) {
-    return `<nav class="secciones" aria-label="Secciones">${[["d", "Partidos"], ["j", "Jugadores"]]
-      .map(([k, t]) => `<a href="#/${k}/${esc(f)}" ${sec === k ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
-  }
-  function navFecha(fs, f) {
+  // ---------------------------------------------------------------- cabecera del día: la fecha con sus flechas
+  // (la sección de picks de jugadores se quitó el 28-dic-2026; se siguen midiendo en privado, fuera de la página)
+  function cabeceraDia(fs, f, sub) {
     const i = fs.indexOf(f);
-    return `<div class="fecha-sel">
-        <button class="icono-btn" aria-label="Día anterior" ${i <= 0 ? "disabled" : ""} data-ir="${esc(fs[i - 1] || "")}">${ICONO.atras}</button>
-        <span class="fecha-txt">${ICONO.cal}${esc(fechaLarga(f))}</span>
-        <button class="icono-btn" aria-label="Día siguiente" ${i >= fs.length - 1 ? "disabled" : ""} data-ir="${esc(fs[i + 1] || "")}">${ICONO.sig}</button>
-      </div>`;
+    const dif = Math.round((new Date(`${f}T12:00:00`) - new Date(`${hoyCDMX()}T12:00:00`)) / 864e5);
+    const cuando = { 0: "Hoy", 1: "Mañana", [-1]: "Ayer" }[dif] || "Partidos del día";
+    return `<section class="dia-cab">
+        <p class="eyebrow"><span class="raya"></span>${cuando}</p>
+        <div class="dc-nav">
+          <button class="icono-btn" aria-label="Día anterior" ${i <= 0 ? "disabled" : ""} data-ir="${esc(fs[i - 1] || "")}">${ICONO.atras}</button>
+          <button class="icono-btn" aria-label="Día siguiente" ${i >= fs.length - 1 ? "disabled" : ""} data-ir="${esc(fs[i + 1] || "")}">${ICONO.sig}</button>
+        </div>
+        <h1>${esc(fechaLarga(f))}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}
+      </section>`;
   }
 
-  // ---------------------------------------------------------------- jugadores: picks en prueba con su propio récord
-  async function vistaJugadores(f) {
-    let fs = fechas();
-    if (!fs.length) { try { await cargarScript("datos/fechas.js"); } catch (e) { /* sin conexión */ } fs = fechas(); }
-    if (!window.SIMULADOR_JUGADORES) { try { await cargarScript("datos/jugadores.js"); } catch (e) { /* aún no hay */ } }
-    if (!fs.length) return estadoError("No se pudo cargar la lista de partidos.");
-    f = fs.includes(f) ? f : fechaInicial();
-    ESTADO.fecha = f;
-    const d = await cargarDia(f);
-    if (!d) return estadoError(`No se pudieron cargar los partidos del ${fechaLarga(f).toLowerCase()}.`);
-    pie(d);
-    const ps = d.partidos.map((g) => ({ g }));
-    $app.innerHTML = `<div class="vista">${secciones("j", f)}${navFecha(fs, f)}
-      <section class="dia-cab"><h1>Jugadores</h1><p class="sub"><span class="raya"></span>En prueba: todavía no está comprobado que ganen</p></section>
-      ${recordJugadores()}
-      ${picksJugadores(ps, f) || vacioHTML("No hay picks de jugadores este día", "Salen solo cuando el precio parece convenir.")}
-    </div>`;
-    conectarDia(f, "j");
-    revisarLesiones(d).then((cambio) => { if (cambio && ESTADO.fecha === f && location.hash.startsWith("#/j")) vistaJugadores(f); });
-  }
-
-  // ---------------------------------------------------------------- inicio: partidos del día
+  // ---------------------------------------------------------------- inicio: picks, cómo vamos y partidos del día
   async function vistaDia(f) {
     let fs = fechas();
     if (!fs.length) { // por si la lista de días no llegó (caché del celular, conexión): se pide otra vez
@@ -222,29 +217,29 @@
     const d = await cargarDia(f);
     if (!d) return estadoError(`No se pudieron cargar los partidos del ${fechaLarga(f).toLowerCase()}.`);
     pie(d);
-    const nav = secciones("d", f) + navFecha(fs, f);
     if (!d.partidos.length) {
-      $app.innerHTML = `<div class="vista">${nav}${vacioHTML("No hay partidos este día", "Cambia de fecha con las flechas.")}</div>`;
-      conectarDia(f);
+      $app.innerHTML = `<div class="vista">${cabeceraDia(fs, f)}${vacioHTML("No hay partidos este día", "Cambia de fecha con las flechas.")}</div>`;
+      conectarDia();
       return;
     }
     const ps = d.partidos.map((g) => ({ g, n: g.sin_simular ? null : numeros(g) }));
     ps.sort((a, b) => a.g.inicio_utc.localeCompare(b.g.inicio_utc)); // siempre por hora (los botones de ordenar se quitaron el 28-dic-2026)
     const act = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, hour: "numeric", minute: "2-digit" }).format(new Date(d.actualizado));
+    const sub = `${d.partidos.length} ${d.partidos.length === 1 ? "partido" : "partidos"} · actualizado ${esc(act)}`;
     $app.innerHTML = `<div class="vista">
-      <section class="dia-cab">
-        ${nav}
-        <h1>Partidos del día</h1>
-        <p class="sub"><span class="raya"></span>${d.partidos.length} ${d.partidos.length === 1 ? "partido" : "partidos"} · actualizado ${esc(act)}</p>
+      ${cabeceraDia(fs, f, sub)}
+      <div class="dia-top">
+        <div class="dt-main">${loPrincipal(ps, f)}</div>
+        <aside class="dt-lado">${comoVamos()}${avisosHTML()}</aside>
+      </div>
+      <section class="bloque">
+        <div class="bloque-cab"><h2>Partidos</h2><span class="bloque-res">Toca uno para ver su simulación</span></div>
+        <div class="rejilla">${ps.map((x) => tarjetaPartido(x.g, x.n, f)).join("")}</div>
       </section>
-      ${loPrincipal(ps, f)}
-      ${comoVamos()}
-      ${avisosHTML()}
-      <div class="rejilla">${ps.map((x) => tarjetaPartido(x.g, x.n, f)).join("")}</div>
     </div>`;
-    conectarDia(f);
+    conectarDia();
     conectarAvisos();
-    revisarLesiones(d).then((cambio) => { if (cambio && ESTADO.fecha === f && !/^#\/[pj]\//.test(location.hash)) vistaDia(f); });
+    revisarLesiones(d).then((cambio) => { if (cambio && ESTADO.fecha === f && !/^#\/p\//.test(location.hash)) vistaDia(f); });
   }
 
 
@@ -274,6 +269,7 @@
     if (!btn) return;
     const est = document.getElementById("ac-estado"), ayuda = document.getElementById("ac-ayuda");
     const pintar = (e, msg) => {
+      document.getElementById("avisos-cel").classList.toggle("activo", e === "activo");
       btn.disabled = !["activo", "inactivo"].includes(e);
       btn.textContent = e === "activo" ? "Desactivar" : "Activar";
       btn.classList.toggle("sec", e === "activo");
@@ -316,62 +312,59 @@
     const a = ALERTAS[g.evento];
     return a ? `<p class="alerta"><i></i>En revisión: ${esc(a.join(", "))} ya no ${a.length > 1 ? "juegan" : "juega"} (ESPN lo confirmó después de la última simulación). El pick no se recomienda.</p>` : "";
   }
-  // picks del día (solo los que se juegan, con sus unidades), por hora
+  // picks del día (los que se juegan, con sus unidades): primero los que faltan, por hora; luego los terminados con su resultado
   function loPrincipal(ps, f) {
-    const pend = ps.filter(({ g, n }) => n && g.estado === "pre");
-    const base = pend.length ? pend : ps.filter(({ n }) => n);
-    if (!base.length) return "";
-    const lista = base.flatMap(({ g, n }) => picksDe(g, n).filter((p) => p.nivel === "pick" || p.nivel === "revision").map((p) => ({ g, p })))
-      .sort((a, b) => a.g.inicio_utc.localeCompare(b.g.inicio_utc) || b.p.pct - a.p.pct);
-    const item = ({ g, p }) => `<li><a href="#/p/${esc(f)}/${esc(g.evento)}"><i class="punto${p.nivel === "pick" ? "" : " tenue"}"></i><b>${esc(p.texto)}</b>
-      <span>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span><em>${p.nivel === "pick" ? `${unidadesDe(p.pct)} U` : "En revisión"}</em><small>${pct(p.pct)} de sims</small></a></li>`;
-    const u = lista.filter(({ p }) => p.nivel === "pick").reduce((a, { p }) => a + unidadesDe(p.pct), 0);
-    return `<section class="mejores principal"><h2>${pend.length ? "Picks de hoy" : "Picks del día"}${lista.length ? ` · ${lista.length}` : ""}</h2>
-      ${lista.length ? `<ol class="lp-picks">${lista.map(item).join("")}</ol>` : `<p class="nota">${pend.length ? "Todavía no hay picks. Se revisa cada partido hasta ~25 min antes de que empiece." : "Este día no hubo picks."}</p>`}
-      <p class="nota">Pick = ${UMBRALES.ligero} % o más de las simulaciones contra la línea de DraftKings. Unidades: 55-59 % → 1 U · 60-69 % → 2 U · 70 % o más → 3 U.${lista.length ? ` Total: ${u} U.` : ""}</p></section>`;
-  }
-  function recordJugadores() {
-    const r = (window.SIMULADOR_JUGADORES || {}).record || {}, n = (r.gana || 0) + (r.pierde || 0);
-    return `<section class="tarjeta rec-jug"><p class="et">Récord de jugadores</p>${n
-      ? `<div class="rv-fila"><span>Desde el 10 de diciembre</span><b>${r.gana}-${r.pierde}</b><em>${pct(r.gana / n, 1)}</em><small>${r.unidades >= 0 ? "+" : ""}${num(r.unidades, 1)} u</small></div>`
-      : `<p class="nota">Aún sin resultados. Se califican al día siguiente.</p>`}</section>`;
-  }
-  // picks de jugadores (en prueba): un pick por jugador, con el precio del momento en que salió; récord aparte
-  function picksJugadores(ps, f) {
-    const J = window.SIMULADOR_JUGADORES;
-    const todos = (J && J.dias && J.dias[f]) || [];
-    if (!todos.length) return "";
-    const juegos = Object.fromEntries(ps.map(({ g }) => [g.evento, g]));
-    const RES = { gana: "Ganó", pierde: "Perdió", empate: "Empate", nulo: "No jugó" };
-    const corto = (n) => { const a = String(n).split(" "); return `${a[0][0]}. ${a.slice(1).join(" ")}`; };
-    const fila = (x) => {
-      const g = juegos[x.evento];
-      if (!g) return "";
-      const fuera = !x.resultado && (x.fuera || (ALERTAS[x.evento] || []).some((n) => n === corto(x.jugador)));
-      const fin = x.resultado ? `${RES[x.resultado]}${x.real != null ? ` · hizo ${num(x.real, 0)}` : ""}`
-        : fuera ? "No juega: no cuenta" : x.ahora && g.estado === "pre" ? `Ahora: ${x.ahora.linea} (${momioTxt(x.ahora.momio)})` : "";
-      return `<li class="${x.resultado ? `pj-${esc(x.resultado)}` : fuera ? "pj-fuera" : ""}"><a href="#/p/${esc(f)}/${esc(x.evento)}"><i class="punto"></i><b>${esc(x.jugador)}</b>
-        <span><strong>${esc(x.texto)}</strong>${esc(g.visita.abrev)} @ ${esc(g.local.abrev)} · ${esc(hora(g.inicio_utc))}</span>
-        <em>${momioTxt(x.momio)}</em><small>${esc(fin || `${pct(x.prob)} prob.`)}</small></a></li>`;
+    const titulo = f === hoyCDMX() ? "Picks de hoy" : "Picks del día";
+    const conNum = ps.filter(({ n }) => n);
+    if (!conNum.length) return `<section class="bloque picks-dia"><div class="bloque-cab"><h2>${titulo}</h2></div>
+      <div class="tk-vacio"><p>Todavía no hay simulaciones de este día.</p></div></section>`;
+    const ORDEN = { pre: 0, in: 1, post: 2 };
+    const lista = conNum.flatMap(({ g, n }) => picksDe(g, n).filter((p) => p.nivel === "pick" || p.nivel === "revision")
+      .map((p) => ({ g, p, u: unidadesDe(p.pct), res: p.nivel === "pick" ? resultadoPick(g, p) : null })))
+      .sort((a, b) => (ORDEN[a.g.estado] ?? 0) - (ORDEN[b.g.estado] ?? 0) || a.g.inicio_utc.localeCompare(b.g.inicio_utc) || b.p.pct - a.p.pct);
+    const calif = lista.filter((x) => x.res), pend = lista.filter((x) => !x.res && x.p.nivel === "pick");
+    const gan = calif.filter((x) => x.res === "gana").length, per = calif.filter((x) => x.res === "pierde").length, emp = calif.length - gan - per;
+    const uCal = calif.reduce((a, x) => a + uDe(x.res, x.u), 0);
+    const resumen = [
+      pend.length ? `<span class="rs">${pend.length} ${pend.length === 1 ? "pick" : "picks"} · ${pend.reduce((a, x) => a + x.u, 0)} U</span>` : "",
+      calif.length ? `<span class="rs ${uCal > 0.04 ? "pos" : uCal < -0.04 ? "neg" : ""}">${gan}-${per}${emp ? `-${emp}` : ""} · ${uTxt(uCal)}</span>` : "",
+    ].join("");
+    const ticket = ({ g, p, u, res }) => {
+      const rev = p.nivel === "revision";
+      const estado = res ? `<span class="tk-res ${res}">${{ gana: "✓", pierde: "✕", empate: "=" }[res]} ${RES_TXT[res]} · ${uTxt(uDe(res, u))}</span>`
+        : rev ? `<span class="tk-res rev">En revisión</span>`
+        : g.estado === "in" ? `<span class="tk-res vivo"><i></i>En juego</span>`
+        : `<span class="tk-hora">${esc(hora(g.inicio_utc))}</span>`;
+      return `<li><a class="tk${res ? ` tk-${res}` : ""}${rev ? " tk-rev" : ""}" href="#/p/${esc(f)}/${esc(g.evento)}">
+        <div class="tk-top"><span class="tk-eq">${logo(g.visita, 22)}<span>${esc(g.visita.abrev)} <i>@</i> ${esc(g.local.abrev)}</span>${logo(g.local, 22)}</span>${estado}</div>
+        <div class="tk-main"><div class="tk-txt"><small>${p.mercado}</small><b>${esc(p.texto)}</b></div>
+          ${rev ? "" : `<span class="tk-u" aria-label="${u} ${u === 1 ? "unidad" : "unidades"}"><b>${u}</b>U</span>`}</div>
+        <div class="tk-pie"><span class="tk-medidor" aria-hidden="true">${[1, 2, 3].map((k) => `<i${!rev && k <= u ? ' class="on"' : ""}></i>`).join("")}</span>
+          <span>${pct(p.pct)} de las simulaciones</span></div>
+      </a></li>`;
     };
-    const filas = todos.map(fila).filter(Boolean);
-    if (!filas.length) return "";
-    return `<section class="mejores jugadores"><p class="et">Picks de jugadores <span class="prueba">En prueba</span></p>
-      <ol>${filas.join("")}</ol>
-      <p class="nota">Línea y momio de DraftKings cuando salió el pick. Si tu casa da un número peor, ya no es el mismo pick.</p></section>`;
+    const quedan = conNum.some(({ g }) => g.estado === "pre");
+    const vacio = quedan ? "Todavía no hay picks. Se revisa cada partido hasta ~25 min antes de que empiece." : "Este día no hubo picks.";
+    return `<section class="bloque picks-dia">
+      <div class="bloque-cab"><h2>${titulo}</h2>${resumen ? `<span class="bloque-res">${resumen}</span>` : ""}</div>
+      ${lista.length ? `<ol class="tickets">${lista.map(ticket).join("")}</ol>` : `<div class="tk-vacio"><p>${vacio}</p></div>`}
+      <p class="nota">Pick = ${UMBRALES.ligero} % o más de las simulaciones contra la línea de DraftKings. Unidades: ${UMBRALES.ligero}-59 % → 1 U · 60-69 % → 2 U · 70 % o más → 3 U.</p>
+    </section>`;
   }
   function comoVamos() {
-    // Solo el récord de los Picks (≥ umbral de pick). Los ligeros y las inclinaciones se miden por dentro, no se muestran.
+    // Solo el récord de los picks que se juegan (pick y ligero desde el 28-dic-2026). Lo demás se mide por dentro, no se muestra.
     const r = window.SIMULADOR_RECORD;
     if (!r || !r.total) return "";
     const suma = (obj, nivel) => Object.entries(obj || {}).filter(([k]) => k.startsWith(nivel + "|")).reduce((a, [, v]) => ({ g: a.g + v.gana, p: a.p + v.pierde, e: a.e + v.empate, u: a.u + v.unidades }), { g: 0, p: 0, e: 0, u: 0 });
-    const fila = (t, s) => s.g + s.p ? `<div class="rv-fila"><span>${t}</span><b>${s.g}-${s.p}${s.e ? `-${s.e}` : ""}</b><em>${pct(s.g / (s.g + s.p), 1)}</em><small>${s.u >= 0 ? "+" : ""}${num(s.u, 1)} u</small></div>` : "";
     const ambos = (obj) => { const a = suma(obj, "pick"), b = suma(obj, "ligero"); return { g: a.g + b.g, p: a.p + b.p, e: a.e + b.e, u: a.u + b.u }; };
-    const pk = ambos(r.total), pk30 = ambos(r["30d"]);
-    if (!(pk.g + pk.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
-    return `<details class="tarjeta plegable como-vamos" open><summary>Cómo vamos</summary>
-      ${fila("Picks", pk)}${pk30.g + pk30.p === pk.g + pk.p ? "" : fila("Picks · últimos 30 días", pk30)}
-      <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 a 3 U por pick según el % de simulaciones, a momio −110.</p></details>`;
+    const pk = ambos(r.total), pk30 = ambos(r["30d"]), dec = pk.g + pk.p;
+    if (!dec) return r.desde ? `<section class="tarjeta cv"><h2 class="cv-tit">Cómo vamos</h2><p class="nota">Aquí aparecerá el récord en cuanto se califiquen los picks.</p></section>` : "";
+    const tile = (v, t, cls) => `<div class="cv-t${cls ? ` ${cls}` : ""}"><b>${v}</b><span>${t}</span></div>`;
+    const d30 = pk30.g + pk30.p;
+    return `<section class="tarjeta cv"><h2 class="cv-tit">Cómo vamos</h2>
+      <div class="cv-tiles">${tile(`${pk.g}-${pk.p}${pk.e ? `-${pk.e}` : ""}`, "Récord")}${tile(pct(pk.g / dec, 1), "Acierto")}${tile(uTxt(pk.u), "Unidades", pk.u > 0.04 ? "pos" : pk.u < -0.04 ? "neg" : "")}</div>
+      ${d30 && d30 !== dec ? `<p class="cv-30">Últimos 30 días: <b>${pk30.g}-${pk30.p}</b> · ${pct(pk30.g / d30, 1)} · ${uTxt(pk30.u)}</p>` : ""}
+      <p class="nota">Picks calificados contra la línea de DraftKings, de 1 a 3 U cada uno, a momio −110. Para ganar hace falta acertar más de 52.4 %.</p></section>`;
   }
   async function revisarLesiones(d) {
     const pend = d.partidos.filter((g) => g.estado === "pre" && !g.sin_simular && g.jugadores);
@@ -399,9 +392,8 @@
     });
     return cambio;
   }
-  function conectarDia(f, sec = "d") {
-    $app.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => b.dataset.ir && (location.hash = `#/${sec}/${b.dataset.ir}`)));
-    $app.querySelectorAll("[data-orden]").forEach((b) => b.addEventListener("click", () => { ESTADO.orden = b.dataset.orden; vistaDia(f); }));
+  function conectarDia() {
+    $app.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => b.dataset.ir && (location.hash = `#/d/${b.dataset.ir}`)));
   }
 
   function rgba(hex, a) {
@@ -411,28 +403,29 @@
   function tarjetaPartido(g, n, f) {
     const c = colores(g);
     const estilo = `--cl:${c.fuerteL};--cv:${c.fuerteV};--gl:${rgba(g.local.color, 0.2)};--gv:${rgba(g.visita.color, 0.2)}`;
-    const ps = picksDe(g, n).filter((p) => p.nivel === "pick");
-    const etiquetas = ps.map((p) => `<span class="tag-oro">${esc(p.texto)}</span>`).join("");
-    const lado = (eq, der) => `<div class="lado${der ? " der" : ""}">${logo(eq, 44)}<b>${esc(eq.abrev)}</b><small>${esc(eq.nombre)}</small></div>`;
-    const top = `<div class="juego-top"><span class="chip hora-chip">${esc(hora(g.inicio_utc))}${faseTxt(g)}</span><span class="etiquetas">${estadoChip(g)}${etiquetas}</span></div>`;
+    const lado = (eq, der) => `<div class="lado${der ? " der" : ""}">${logo(eq, 44)}<b>${esc(eq.abrev)}</b><small>${esc(eq.nombre)}</small>${eq.record ? `<small class="rec">${esc(eq.record)}</small>` : ""}</div>`;
+    const top = `<div class="juego-top"><span class="chip hora-chip">${esc(hora(g.inicio_utc))}${faseTxt(g)}</span><span class="etiquetas">${estadoChip(g)}</span></div>`;
     if (!n) {
       const r = g.real || {};
       return `<div class="juego sin" style="${estilo}">${top}
         <div class="duelo">${lado(g.visita)}<div class="centro"><div class="marcador-g"><span>${esc(r.visita ?? "–")}</span><span>${esc(r.local ?? "–")}</span></div><small>${esc(g.estado_texto || "")}</small></div>${lado(g.local, true)}</div>
         <p class="nota centro">${esc(g.sin_simular || "Sin simulación.")}</p></div>`;
     }
-    const pv = 1 - g.prob_local, ganaL = g.comun.home > g.comun.away;
-    return `<a class="juego" href="#/p/${esc(f)}/${esc(g.evento)}" style="${estilo}">
+    // terminado: al centro el marcador real; si no, el marcador más común de las 10,000 simulaciones
+    const fin = g.estado === "post" && g.real && Number.isFinite(Number(g.real.local)) && Number.isFinite(Number(g.real.visita));
+    const mL = fin ? Number(g.real.local) : g.comun.home, mV = fin ? Number(g.real.visita) : g.comun.away;
+    const pv = 1 - g.prob_local, ganaL = mL > mV;
+    return `<a class="juego${fin ? " fin" : ""}" href="#/p/${esc(f)}/${esc(g.evento)}" style="${estilo}">
       ${top}
       <div class="duelo">
         ${lado(g.visita)}
-        <div class="centro"><div class="marcador-g"><span class="${ganaL ? "pierde" : ""}">${g.comun.away}</span><span class="${ganaL ? "" : "pierde"}">${g.comun.home}</span></div><small>Marcador más común</small></div>
+        <div class="centro"><div class="marcador-g"><span class="${ganaL ? "pierde" : ""}">${mV}</span><span class="${ganaL ? "" : "pierde"}">${mL}</span></div><small>${fin ? "Final" : "Marcador más común"}</small></div>
         ${lado(g.local, true)}
       </div>
-      <div class="prob"><span>${pct(pv)}</span><div class="barra-p" aria-label="Probabilidad de ganar"><i style="flex:${pv.toFixed(3)};background:var(--cv)"></i><i style="flex:${g.prob_local.toFixed(3)};background:var(--cl)"></i></div><span>${pct(g.prob_local)}</span></div>
+      <div class="prob"><span>${pct(pv)}</span><div class="barra-p" aria-label="Probabilidad de ganar en las simulaciones"><i style="flex:${pv.toFixed(3)};background:var(--cv)"></i><i style="flex:${g.prob_local.toFixed(3)};background:var(--cl)"></i></div><span>${pct(g.prob_local)}</span></div>
       ${alertaHTML(g)}
       ${mercados(g, n)}
-      ${g.real && g.estado === "post" ? `<p class="real">Final real · ${esc(g.visita.abrev)} ${esc(g.real.visita)} – ${esc(g.real.local)} ${esc(g.local.abrev)}</p>` : ""}
+      ${fin ? `<p class="real">Más común en la simulación: ${esc(g.visita.abrev)} ${g.comun.away} – ${g.comun.home} ${esc(g.local.abrev)}</p>` : ""}
     </a>`;
   }
 
@@ -459,7 +452,8 @@
   function esqueleto(tipo) {
     const tarjeta = `<div class="juego esq"><div class="esq-l w30"></div><div class="esq-fila"><span class="esq-c"></span><div class="esq-l w50"></div></div><div class="esq-fila"><span class="esq-c"></span><div class="esq-l w40"></div></div><div class="esq-l w100 alto"></div></div>`;
     if (tipo === "partido") return `<div class="vista"><div class="esq-l w30"></div><div class="tarjeta esq esq-cancha"></div><div class="tarjeta esq" style="height:140px"></div></div>`;
-    return `<div class="vista"><div class="esq-l w40"></div><div class="esq-l w60 grande"></div><div class="rejilla">${tarjeta.repeat(4)}</div></div>`;
+    const caja = `<div class="esq esq-caja"><div class="esq-l w40"></div><div class="esq-l w60 grande"></div><div class="esq-l w30"></div></div>`;
+    return `<div class="vista"><div class="esq-l w30"></div><div class="esq-l w60 grande"></div><div class="tickets">${caja.repeat(2)}</div><div class="rejilla esq-rejilla">${tarjeta.repeat(3)}</div></div>`;
   }
   const vacioHTML = (titulo, texto) => `<div class="estado-vacio"><div class="estado-icono"><img src="icono.svg" alt="" width="56" height="56"></div><h2>${esc(titulo)}</h2><p>${esc(texto)}</p></div>`;
   function estadoVacio(titulo, texto) { $app.innerHTML = `<div class="vista">${vacioHTML(titulo, texto)}</div>`; }
@@ -477,7 +471,7 @@
     if (!g) { $app.innerHTML = `<div class="vista">${vacioHTML("No encontré ese partido", "Quizá cambió el calendario.")}<a class="boton sec centro" href="#/d/${esc(f)}">Ver los partidos del día</a></div>`; return; }
     ESTADO.fecha = f;
     pie(d);
-    const volver = `<a class="volver" href="#/d/${esc(f)}">${ICONO.atras}Partidos</a>`;
+    const volver = `<a class="volver" href="#/d/${esc(f)}">${ICONO.atras}Partidos del día</a>`;
     if (g.sin_simular) { $app.innerHTML = `<div class="vista">${volver}${vacioHTML("Sin simulación", g.sin_simular)}</div>`; return; }
     const c = colores(g), n = numeros(g);
     $app.innerHTML = `<div class="vista partido" style="--cl:${c.fuerteL};--cv:${c.fuerteV}">
@@ -543,7 +537,7 @@
           <summary>Líderes y avisos</summary>
           ${lideres(g)}
           ${g.avisos && g.avisos.length ? `<ul class="avisos">${g.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
-          <p class="nota">${g.reporte_lesiones ? `Reporte oficial de lesiones: ${esc(g.reporte_lesiones)}.` : "Sin reporte oficial de lesiones al simular."} Líneas: ${g.linea ? esc(g.linea.fuente) : "sin línea"}. Props de jugadores: pendiente.</p>
+          <p class="nota">${g.reporte_lesiones ? `Reporte oficial de lesiones: ${esc(g.reporte_lesiones)}.` : "Sin reporte oficial de lesiones al simular."} Líneas: ${g.linea ? esc(g.linea.fuente) : "sin línea"}.</p>
         </details>
         </div>
       </div>
@@ -1155,13 +1149,14 @@
     const h = location.hash.replace(/^#\/?/, "").split("/");
     ESTADO.rep = null;
     window.scrollTo(0, 0);
-    const f = ["p", "d", "j"].includes(h[0]) ? h[1] : null;
+    if (h[0] === "j") { h[0] = "d"; history.replaceState(null, "", `#/d/${h[1] || ""}`); } // la sección de jugadores se quitó: va al día
+    const f = ["p", "d"].includes(h[0]) ? h[1] : null;
     if (!f || !(window.SIMULADOR && window.SIMULADOR[f])) $app.innerHTML = esqueleto(h[0] === "p" ? "partido" : "dia");
-    const listo = h[0] === "p" && h[1] && h[2] ? vistaPartido(h[1], h[2]) : h[0] === "j" ? vistaJugadores(h[1]) : vistaDia(h[0] === "d" ? h[1] : null);
+    const listo = h[0] === "p" && h[1] && h[2] ? vistaPartido(h[1], h[2]) : vistaDia(h[0] === "d" ? h[1] : null);
     return Promise.resolve(listo).catch(() => estadoError("Ocurrió un error al mostrar la página."));
   }
   async function revisar() {
-    try { await cargarScript("datos/fechas.js"); await cargarScript("datos/record.js"); await cargarScript("datos/jugadores.js").catch(() => {}); } catch (e) { /* sin cambios */ }
+    try { await cargarScript("datos/fechas.js"); await cargarScript("datos/record.js"); } catch (e) { /* sin cambios */ }
     const f = ESTADO.fecha;
     if (!f) return;
     const antes = window.SIMULADOR && window.SIMULADOR[f] && window.SIMULADOR[f].actualizado;
@@ -1170,12 +1165,12 @@
     const h = location.hash.replace(/^#\/?/, "").split("/");
     if (h[0] === "p") return; // en un partido no se interrumpe la simulación; se ve al volver
     const y = window.scrollY;
-    await (h[0] === "j" ? vistaJugadores(f) : vistaDia(f));
+    await vistaDia(f);
     window.scrollTo(0, y);
   }
   // datos siempre frescos (sin caché): lista de días y récord antes de pintar
   async function datosFrescos(dia) {
-    await Promise.all([cargarScript("datos/fechas.js").catch(() => {}), cargarScript("datos/record.js").catch(() => {}), cargarScript("datos/jugadores.js").catch(() => {})]);
+    await Promise.all([cargarScript("datos/fechas.js").catch(() => {}), cargarScript("datos/record.js").catch(() => {})]);
     if (dia) await cargarDia(dia, true);
   }
   async function actualizarTodo() {
