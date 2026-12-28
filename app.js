@@ -132,7 +132,7 @@
   // niveles (mismos umbrales que modelo/picks_pagina.py): Pick ≥ 60 % de simulaciones, Ligero 55-59 %, Sin ventaja < 55 %
   let UMBRALES = { pick: 60, ligero: 55 }; // los ajusta el aprendizaje semanal (vienen en los datos del día)
   const ALERTAS = {}; // evento → jugadores que ESPN ya marca fuera después de la última simulación
-  const nivelDe = (p) => { const r = Math.round(100 * p); return r >= UMBRALES.pick ? "pick" : r >= UMBRALES.ligero ? "ligero" : "sin"; };
+  const nivelDe = (p) => (Math.round(100 * p) >= UMBRALES.pick ? "pick" : "sin"); // los ligeros no se muestran (decisión de la usuaria, 28-dic-2026)
   const NIVEL_TXT = { pick: "Pick", ligero: "Ligero", sin: "Sin ventaja", revision: "En revisión" };
   function picksDe(g, n) {
     if (!n || !n.spread) return [];
@@ -372,19 +372,16 @@
       <p class="nota">Línea y momio de DraftKings cuando salió el pick. Si tu casa da un número peor, ya no es el mismo pick.</p></section>`;
   }
   function comoVamos() {
+    // Solo el récord de los Picks (≥ umbral de pick). Los ligeros y las inclinaciones se miden por dentro, no se muestran.
     const r = window.SIMULADOR_RECORD;
     if (!r || !r.total) return "";
     const suma = (obj, nivel) => Object.entries(obj || {}).filter(([k]) => k.startsWith(nivel + "|")).reduce((a, [, v]) => ({ g: a.g + v.gana, p: a.p + v.pierde, e: a.e + v.empate, u: a.u + v.unidades }), { g: 0, p: 0, e: 0, u: 0 });
     const fila = (t, s) => s.g + s.p ? `<div class="rv-fila"><span>${t}</span><b>${s.g}-${s.p}${s.e ? `-${s.e}` : ""}</b><em>${pct(s.g / (s.g + s.p), 1)}</em><small>${s.u >= 0 ? "+" : ""}${num(s.u, 1)} u</small></div>` : "";
-    const pk = suma(r.total, "pick"), lg = suma(r.total, "ligero"), pk30 = suma(r["30d"], "pick");
-    const gn = r.ganadores || {};
-    const ganan = gn.partidos ? `<div class="rv-fila"><span>Ganadores acertados</span><b>${gn.aciertos} de ${gn.partidos}</b><em>${pct(gn.aciertos / gn.partidos, 1)}</em><small></small></div>${gn.partidos_linea ? `<div class="rv-fila"><span>Favorito de la casa</span><b>${gn.aciertos_linea} de ${gn.partidos_linea}</b><em>${pct(gn.aciertos_linea / gn.partidos_linea, 1)}</em><small></small></div>` : ""}` : "";
-    const inc = r.inclinaciones || {};
-    const filaI = (tit, s) => s && s.gana + s.pierde ? `<div class="rv-fila"><span>${tit}</span><b>${s.gana}-${s.pierde}${s.empate ? `-${s.empate}` : ""}</b><em>${pct(s.gana / (s.gana + s.pierde), 1)}</em><small></small></div>` : "";
-    if (!ganan && !(pk.g + pk.p + lg.g + lg.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
+    const pk = suma(r.total, "pick"), pk30 = suma(r["30d"], "pick");
+    if (!(pk.g + pk.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
     return `<details class="tarjeta plegable como-vamos" open><summary>Cómo vamos</summary>
-      ${ganan}${filaI("Spread · todos los partidos", inc.spread)}${filaI("Totales · todos los partidos", inc.total)}${fila("Solo Picks", pk)}${pk30.g + pk30.p === pk.g + pk.p ? "" : fila("Picks · últimos 30 días", pk30)}${fila("Solo Ligeros", lg)}
-      <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 por pick a −110. El simulador mide cada pick y cada semana ajusta sus umbrales solo si los datos lo justifican.</p></details>`;
+      ${fila("Picks", pk)}${pk30.g + pk30.p === pk.g + pk.p ? "" : fila("Picks · últimos 30 días", pk30)}
+      <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 por pick a −110.</p></details>`;
   }
   async function revisarLesiones(d) {
     const pend = d.partidos.filter((g) => g.estado === "pre" && !g.sin_simular && g.jugadores);
