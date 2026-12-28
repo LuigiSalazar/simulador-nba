@@ -381,9 +381,8 @@
     const ganan = gn.partidos ? `<div class="rv-fila"><span>Ganadores acertados</span><b>${gn.aciertos} de ${gn.partidos}</b><em>${pct(gn.aciertos / gn.partidos, 1)}</em><small></small></div>${gn.partidos_linea ? `<div class="rv-fila"><span>Favorito de la casa</span><b>${gn.aciertos_linea} de ${gn.partidos_linea}</b><em>${pct(gn.aciertos_linea / gn.partidos_linea, 1)}</em><small></small></div>` : ""}` : "";
     const inc = r.inclinaciones || {};
     const filaI = (tit, s) => s && s.gana + s.pierde ? `<div class="rv-fila"><span>${tit}</span><b>${s.gana}-${s.pierde}${s.empate ? `-${s.empate}` : ""}</b><em>${pct(s.gana / (s.gana + s.pierde), 1)}</em><small></small></div>` : "";
-    if (!ganan && !(pk.g + pk.p + lg.g + lg.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">El récord empezó de cero el ${esc(new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`)))}. Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
-    const desde = r.desde ? ` desde el ${new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date(`${r.desde}T12:00:00`))}` : "";
-    return `<details class="tarjeta plegable como-vamos" open><summary>Cómo vamos${esc(desde)}</summary>
+    if (!ganan && !(pk.g + pk.p + lg.g + lg.p)) return r.desde ? `<details class="tarjeta plegable como-vamos"><summary>Cómo vamos</summary><p class="nota">Aquí aparecerán los picks en cuanto se califiquen.</p></details>` : "";
+    return `<details class="tarjeta plegable como-vamos" open><summary>Cómo vamos</summary>
       ${ganan}${filaI("Spread · todos los partidos", inc.spread)}${filaI("Totales · todos los partidos", inc.total)}${fila("Solo Picks", pk)}${pk30.g + pk30.p === pk.g + pk.p ? "" : fila("Picks · últimos 30 días", pk30)}${fila("Solo Ligeros", lg)}
       <p class="nota">Contra la línea de DraftKings. Para ganar a momio −110 hace falta acertar más de 52.4 %. Unidades: 1 por pick a −110. El simulador mide cada pick y cada semana ajusta sus umbrales solo si los datos lo justifican.</p></details>`;
   }
