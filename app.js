@@ -229,23 +229,13 @@
       return;
     }
     const ps = d.partidos.map((g) => ({ g, n: g.sin_simular ? null : numeros(g) }));
-    const orden = {
-      hora: (a, b) => a.g.inicio_utc.localeCompare(b.g.inicio_utc),
-      prob: (a, b) => (b.n ? Math.abs(b.g.prob_local - 0.5) : -1) - (a.n ? Math.abs(a.g.prob_local - 0.5) : -1),
-      spread: (a, b) => ((b.n && b.n.spread && b.n.spread.pct) || 0) - ((a.n && a.n.spread && a.n.spread.pct) || 0),
-      total: (a, b) => ((b.n && b.n.tot && b.n.tot.pct) || 0) - ((a.n && a.n.tot && a.n.tot.pct) || 0),
-    }[ESTADO.orden];
-    ps.sort(orden);
+    ps.sort((a, b) => a.g.inicio_utc.localeCompare(b.g.inicio_utc)); // siempre por hora (los botones de ordenar se quitaron el 28-dic-2026)
     const act = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, hour: "numeric", minute: "2-digit" }).format(new Date(d.actualizado));
     $app.innerHTML = `<div class="vista">
       <section class="dia-cab">
         ${nav}
         <h1>Partidos del día</h1>
         <p class="sub"><span class="raya"></span>${d.partidos.length} ${d.partidos.length === 1 ? "partido" : "partidos"} · actualizado ${esc(act)}</p>
-        <div class="segmento" role="group" aria-label="Ordenar partidos">
-          ${[["hora", "Hora"], ["prob", "Favorito"], ["spread", "Spread"], ["total", "Total"]]
-            .map(([k, t]) => `<button data-orden="${k}" aria-pressed="${ESTADO.orden === k}">${t}</button>`).join("")}
-        </div>
       </section>
       ${loPrincipal(ps, f)}
       ${comoVamos()}
