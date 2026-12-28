@@ -9,14 +9,19 @@ self.addEventListener("push", (event) => {
   } catch (e) {
     data = { title: "Simulador NBA", body: event.data ? event.data.text() : "" };
   }
+  const titulo = data.title || "Simulador NBA";
+  const opciones = {
+    body: data.body || "",
+    icon: data.icon || "icono-192.png", // logo del equipo del pick (spread) o el ícono de la página
+    badge: "favicon-64.png",
+    tag: data.tag || undefined, // cada pick trae su propia etiqueta: no se reemplazan entre sí
+    timestamp: Date.now(),
+    data: { url: data.url || "./" },
+  };
+  // si el logo no carga, el aviso sale igual con el ícono de la página (siempre se muestra)
   event.waitUntil(
-    self.registration.showNotification(data.title || "Simulador NBA", {
-      body: data.body || "",
-      icon: "icono-192.png",
-      badge: "favicon-64.png",
-      tag: data.tag || undefined,
-      data: { url: data.url || "./" },
-    }),
+    self.registration.showNotification(titulo, opciones)
+      .catch(() => self.registration.showNotification(titulo, { ...opciones, icon: "icono-192.png" })),
   );
 });
 
