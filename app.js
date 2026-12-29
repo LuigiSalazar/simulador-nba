@@ -1188,21 +1188,45 @@
     if (btn) setTimeout(() => btn.classList.remove("girando"), 400);
   }
   document.getElementById("refrescar").addEventListener("click", actualizarTodo);
-  // jalar hacia abajo para actualizar (en la app instalada el celular no lo hace solo)
+  // jalar hacia abajo para actualizar: solo en la app instalada (en el navegador el celular ya lo hace solo y salían
+  // dos indicadores). El círculo va debajo del encabezado; al jalar crece, aparece y gira, y al soltar se queda girando.
   (() => {
     const ind = document.getElementById("jalar");
+    const instalada = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+    if (!ind || !instalada) return;
+    const arco = ind.firstElementChild, UMBRAL = 80;
     let y0 = null, dy = 0;
-    window.addEventListener("touchstart", (e) => { y0 = window.scrollY <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    window.addEventListener("touchstart", (e) => {
+      y0 = window.scrollY <= 0 && e.touches.length === 1 && !ind.classList.contains("actualizando") ? e.touches[0].clientY : null;
+      dy = 0;
+    }, { passive: true });
     window.addEventListener("touchmove", (e) => {
       if (y0 == null) return;
       dy = Math.max(0, e.touches[0].clientY - y0);
-      ind.style.transform = `translateY(${Math.min(dy, 90) - 50}px)`;
-      ind.classList.toggle("listo", dy > 80);
+      const p = Math.min(dy / UMBRAL, 1);
+      ind.classList.add("tirando");
+      ind.classList.toggle("listo", dy > UMBRAL);
+      ind.style.opacity = Math.min(1, p * 1.5).toFixed(2);
+      ind.style.transform = `translateY(${(12 * p - 12).toFixed(1)}px) scale(${(0.4 + 0.6 * p).toFixed(3)})`;
+      arco.style.transform = `rotate(${Math.round(dy * 2.5)}deg)`;
     }, { passive: true });
-    window.addEventListener("touchend", () => {
-      if (y0 != null && dy > 80) { ind.classList.add("cargando"); actualizarTodo().finally(() => ind.classList.remove("cargando", "listo")); }
-      ind.style.transform = ""; y0 = null; dy = 0;
-    });
+    const soltar = () => {
+      if (y0 == null) return;
+      const listo = dy > UMBRAL, giro = Math.round(dy * 2.5) % 360;
+      y0 = null; dy = 0;
+      ind.classList.remove("tirando");
+      ind.style.opacity = ind.style.transform = arco.style.transform = "";
+      if (!listo) { ind.classList.remove("listo"); return; }
+      arco.style.animationDelay = `${(-0.8 * giro / 360).toFixed(2)}s`; // sigue girando desde donde quedó, sin brinco
+      ind.classList.add("actualizando", "girando");
+      // que se vea girar al menos un momento, aunque los datos lleguen al instante; sigue girando mientras se desvanece
+      Promise.all([actualizarTodo().catch(() => {}), new Promise((r) => setTimeout(r, 700))]).finally(() => {
+        ind.classList.remove("actualizando", "listo");
+        setTimeout(() => { ind.classList.remove("girando"); arco.style.animationDelay = ""; }, 250);
+      });
+    };
+    window.addEventListener("touchend", soltar);
+    window.addEventListener("touchcancel", soltar);
   })();
   window.addEventListener("hashchange", ruta);
   datosFrescos().finally(ruta);

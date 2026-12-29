@@ -490,13 +490,18 @@ section .plegable > summary { font-size: 11px; color: var(--tinta-2); }
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .035), transparent); animation: brillo 1.4s infinite; }
 @keyframes brillo { to { transform: translateX(100%); } }
 
-/* jalar hacia abajo para actualizar */
-.jalar { position: fixed; top: 64px; left: 50%; z-index: 19; width: 36px; height: 36px; margin-left: -18px; display: grid; place-items: center;
-  border-radius: 50%; background: var(--capa-2); border: 1px solid var(--borde-2); transform: translateY(-50px); transition: transform .2s ease; pointer-events: none; }
+/* jalar hacia abajo para actualizar (solo en la app instalada). Va DEBAJO del encabezado y se mueve con la página
+   (absolute, no fixed): antes pasaba por detrás del encabezado translúcido y en el iPhone se veía como un óvalo borroso.
+   Al jalar solo crece, aparece y gira (app.js); al soltar se queda girando hasta que termina de actualizar. */
+.jalar { position: absolute; top: 76px; left: 50%; z-index: 19; width: 36px; height: 36px; margin-left: -18px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--capa-2); border: 1px solid var(--borde-2); box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+  opacity: 0; transform: translateY(-12px) scale(.4); transition: opacity .2s ease, transform .2s ease; pointer-events: none; }
 .jalar span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--suave); border-top-color: transparent; }
+.jalar.tirando { transition: none; }
 .jalar.listo span { border-color: var(--oro); border-top-color: transparent; }
-.jalar.cargando { transform: translateY(10px) !important; }
-.jalar.cargando span { animation: girar .8s linear infinite; border-color: var(--lavanda); border-top-color: transparent; }
+/* "actualizando" y no "cargando": .cargando (el texto "Cargando partidos…") mete 48 px de relleno y estiraba el círculo */
+.jalar.actualizando { opacity: 1; transform: none; }
+.jalar.girando span { animation: girar .8s linear infinite; border-color: var(--lavanda); border-top-color: transparent; }
 
 /* ---------------------------------------------------------------- pantallas más grandes */
 @media (min-width: 640px) {
