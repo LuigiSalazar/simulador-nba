@@ -330,7 +330,7 @@ a.juego:focus-visible { outline: 1px solid var(--lavanda); outline-offset: 2px; 
 .juego-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .col-izq, .col-der { display: contents; }
 .area-sim { order: 1; } .area-clave { order: 2; } .area-flujo { order: 3; } .area-dist { order: 4; } .area-box { order: 5; } .area-notas { order: 6; }
-.area-3d { order: 7; } /* Partido en 3D: hasta abajo, después de Líderes y avisos */
+.area-3d { order: 7; } /* Partido en 3D: en el celular, hasta abajo (después de Líderes y avisos); en la compu, abajo del Box score */
 #play2 { display: none; }
 .sec-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 12px; }
 .sec-cab h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: var(--esp-titulo); color: var(--crema); }
@@ -525,7 +525,6 @@ section .plegable > summary { font-size: 11px; color: var(--tinta-2); }
   .rejilla { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .juego-grid { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: 14px; }
   .col-izq, .col-der { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .area-3d { grid-column: 1 / -1; } /* en la compu, a todo lo ancho debajo de las dos columnas */
 }
 @media (hover: none) {
   a.juego:hover { transform: none; border-color: var(--borde); box-shadow: var(--sombra); }

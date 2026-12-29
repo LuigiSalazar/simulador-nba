@@ -522,6 +522,14 @@
           <summary>Box score</summary>
           <div id="box"></div>
         </details>
+        <!-- Partido en 3D: sección aparte (se puede plegar). Para quitarla: borra este <details>, la función iniciar3D y pagina/partido3d.js -->
+        <details class="tarjeta plegable area-3d" id="p3d" open>
+          <summary>Partido en 3D</summary>
+          <div id="p3d-caja">
+            <button type="button" class="boton sec p3d-abrir">▶ Ver el partido en 3D</button>
+            <p class="nota">La misma simulación del motor, jugada en una arena 3D. Se descarga solo si la abres.</p>
+          </div>
+        </details>
         </div>
         <div class="col-der">
         <section class="tarjeta area-clave">
@@ -547,14 +555,6 @@
           <p class="nota">${g.reporte_lesiones ? `Reporte oficial de lesiones: ${esc(g.reporte_lesiones)}.` : "Sin reporte oficial de lesiones al simular."} Líneas: ${g.linea ? esc(g.linea.fuente) : "sin línea"}.</p>
         </details>
         </div>
-        <!-- Partido en 3D: sección aparte. Para quitarla: borra esta <section>, la función iniciar3D y pagina/partido3d.js -->
-        <section class="tarjeta area-3d" id="p3d">
-          <div class="sec-cab"><h2>Partido en 3D</h2></div>
-          <div id="p3d-caja">
-            <button type="button" class="boton sec p3d-abrir">▶ Ver el partido en 3D</button>
-            <p class="nota">La misma simulación del motor, jugada en una arena 3D. Se descarga solo si la abres.</p>
-          </div>
-        </section>
       </div>
     </div>`;
     revisarLesiones(d).then((cambio) => {
