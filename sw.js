@@ -1,4 +1,4 @@
-// Service worker del Simulador NBA: solo notificaciones (no guarda páginas en caché).
+// Service worker de SimuHoop (antes "Simulador NBA"): solo notificaciones (no guarda páginas en caché).
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
@@ -7,13 +7,13 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch (e) {
-    data = { title: "Simulador NBA", body: event.data ? event.data.text() : "" };
+    data = { title: "SimuHoop", body: event.data ? event.data.text() : "" };
   }
-  const titulo = data.title || "Simulador NBA";
+  const titulo = data.title || "SimuHoop";
   const opciones = {
     body: data.body || "",
-    icon: data.icon || "icono-192.png", // logo del equipo del pick (spread) o el ícono de la página
-    badge: "favicon-64.png",
+    icon: data.icon || "simuhoop-192.png", // logo del equipo del pick (spread) o el ícono de la página
+    badge: "simuhoop-aviso.png", // silueta blanca para la barra de Android
     tag: data.tag || undefined, // cada pick trae su propia etiqueta: no se reemplazan entre sí
     timestamp: Date.now(),
     data: { url: data.url || "./" },
@@ -21,7 +21,7 @@ self.addEventListener("push", (event) => {
   // si el logo no carga, el aviso sale igual con el ícono de la página (siempre se muestra)
   event.waitUntil(
     self.registration.showNotification(titulo, opciones)
-      .catch(() => self.registration.showNotification(titulo, { ...opciones, icon: "icono-192.png" })),
+      .catch(() => self.registration.showNotification(titulo, { ...opciones, icon: "simuhoop-192.png" })),
   );
 });
 

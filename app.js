@@ -284,7 +284,7 @@
       est.textContent = msg || { activo: "Activas en este celular: cada pick ~25 min antes de su partido y, al terminar, si se ganó.", inactivo: "Te llega cada pick ~25 min antes de su partido y, al terminar, si se ganó.",
         bloqueado: "Las bloqueaste para esta página.", ios: "En iPhone primero instala la app.", no: "Este navegador no las admite (en Android usa Chrome)." }[e];
       ayuda.hidden = !["ios", "bloqueado"].includes(e);
-      ayuda.innerHTML = e === "ios" ? "En Safari toca <b>Compartir</b> → <b>Agregar a inicio</b>, abre el Simulador desde ese ícono y vuelve a tocar <b>Activar</b> (iOS 16.4 o más reciente)."
+      ayuda.innerHTML = e === "ios" ? "En Safari toca <b>Compartir</b> → <b>Agregar a inicio</b>, abre SimuHoop desde ese ícono y vuelve a tocar <b>Activar</b> (iOS 16.4 o más reciente)."
         : e === "bloqueado" ? "Permítelas en los ajustes del navegador (candado junto a la dirección → Notificaciones → Permitir) y vuelve a intentarlo." : "";
     };
     pintar(await estadoAvisos());
