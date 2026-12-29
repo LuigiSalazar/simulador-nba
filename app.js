@@ -522,6 +522,14 @@
           <summary>Box score</summary>
           <div id="box"></div>
         </details>
+        <!-- Partido en 3D: sección aparte. Para quitarla: borra esta <section>, la función iniciar3D y pagina/partido3d.js -->
+        <section class="tarjeta area-3d" id="p3d">
+          <div class="sec-cab"><h2>Partido en 3D</h2><span class="sec-nota">Nuevo</span></div>
+          <div id="p3d-caja">
+            <button type="button" class="boton sec p3d-abrir">▶ Ver el partido en 3D</button>
+            <p class="nota">La misma simulación del motor, jugada en una arena 3D. Se descarga solo si la abres.</p>
+          </div>
+        </section>
         </div>
         <div class="col-der">
         <section class="tarjeta area-clave">
@@ -558,6 +566,30 @@
     pintarSims(g, c, n, rep);
     rep.cargar(0);
     rep.play();
+    iniciar3D(g, c, n);
+  }
+
+  // ---------------------------------------------------------------- Partido en 3D (sección aparte; solo dibuja la simulación publicada)
+  // El 3D (pagina/partido3d.js, hecho con three.js) se descarga hasta que se pide. No toca el modelo ni los resultados.
+  function iniciar3D(g, c, n) {
+    const caja = document.getElementById("p3d-caja");
+    const btn = caja && caja.querySelector(".p3d-abrir");
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      btn.disabled = true; btn.textContent = "Cargando el 3D…";
+      const listo = () => {
+        if (!document.body.contains(caja)) return;
+        try {
+          window.Partido3D.montar(caja, { g, colores: c, picks: picksDe(g, n).filter((p) => p.nivel === "pick"), logo: logoURL });
+        } catch (e) { caja.innerHTML = `<p class="nota">No se pudo abrir el 3D en este dispositivo.</p>`; }
+      };
+      if (window.Partido3D) { listo(); return; }
+      const s = document.createElement("script");
+      s.src = "partido3d.js?v=ebc5bbd810";
+      s.onload = listo;
+      s.onerror = () => { btn.disabled = false; btn.textContent = "▶ Ver el partido en 3D"; caja.querySelector(".nota").textContent = "No se pudo descargar el 3D. Revisa tu conexión e inténtalo otra vez."; };
+      document.head.appendChild(s);
+    });
   }
 
   // ---------------------------------------------------------------- distribución de las 10,000 simulaciones
