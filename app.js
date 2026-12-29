@@ -140,8 +140,6 @@
     return f ? f[1] : 0;
   };
   const maxU = () => Math.max(...Object.values(escala()).flatMap((l) => l.map(([, u]) => u)));
-  const escalaTxt = (l) => l.slice().sort((a, b) => a[0] - b[0])
-    .map(([d, u], i, arr) => `${i < arr.length - 1 ? `${d}-${arr[i + 1][0] - 1} %` : `${d} % o más`} → ${u} U`).join(" · ");
   const nivelDe = (mercado, p) => (unidadesDe(mercado, p) ? "pick" : "sin");
   const NIVEL_TXT = { pick: "Pick", ligero: "Ligero", sin: "Sin ventaja", revision: "En revisión" };
   function picksDe(g, n) {
@@ -358,7 +356,6 @@
     return `<section class="bloque picks-dia">
       <div class="bloque-cab"><h2>${titulo}</h2>${resumen ? `<span class="bloque-res">${resumen}</span>` : ""}</div>
       ${lista.length ? `<ol class="tickets">${lista.map(ticket).join("")}</ol>` : `<div class="tk-vacio"><p>${vacio}</p></div>`}
-      <p class="nota">Unidades según el % de las simulaciones contra la línea de DraftKings. Spread: ${escalaTxt(escala().spread)}. Total: ${escalaTxt(escala().total)}.</p>
     </section>`;
   }
   function comoVamos() {
@@ -375,7 +372,7 @@
     return `<section class="tarjeta cv"><h2 class="cv-tit">Cómo vamos</h2>
       <div class="cv-tiles">${tile(`${pk.g}-${pk.p}${pk.e ? `-${pk.e}` : ""}`, "Récord")}${tile(pct(pk.g / dec, 1), "Acierto")}${tile(uTxt(pk.u), "Unidades", pk.u > 0.04 ? "pos" : pk.u < -0.04 ? "neg" : "")}</div>
       ${d30 && d30 !== dec ? `<p class="cv-30">Últimos 30 días: <b>${pk30.g}-${pk30.p}</b> · ${pct(pk30.g / d30, 1)} · ${uTxt(pk30.u)}</p>` : ""}
-      <p class="nota">Picks calificados contra la línea de DraftKings, de 1 a ${maxU()} U cada uno, a momio −110. Para ganar hace falta acertar más de 52.4 %.</p></section>`;
+      <p class="nota">Picks calificados contra la línea de DraftKings, de 1 a ${maxU()} U cada uno, a momio −110.</p></section>`;
   }
   async function revisarLesiones(d) {
     const pend = d.partidos.filter((g) => g.estado === "pre" && !g.sin_simular && g.jugadores);

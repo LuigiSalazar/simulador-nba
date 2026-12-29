@@ -72,13 +72,13 @@ h1, h2 { margin: 0; font-weight: 500; letter-spacing: -.02em; }
 @keyframes girar { to { transform: rotate(360deg); } }
 
 main { max-width: 1160px; margin: 0 auto; padding: 18px 16px 40px; min-height: 70vh; }
-.pie { max-width: 1160px; margin: 0 auto; padding: 22px 16px 56px; color: var(--suave); font-size: 12.5px; border-top: 1px solid var(--borde); }
-.pie p { margin: 6px 0; max-width: 760px; }
-.pie .portada { display: block; width: 100%; max-width: 760px; height: auto; aspect-ratio: 5 / 2; margin: 4px 0 18px;
+.pie { max-width: 1160px; margin: 0 auto; padding: 22px 16px 56px; color: var(--suave); font-size: 12.5px; text-align: center;
+  border-top: 1px solid var(--borde); }
+.pie p { margin: 12px 0 0; }
+/* portada: todo el ancho de la columna (en la compu queda alineada con las tarjetas); en pantallas anchas se recorta
+   un poco el fondo oscuro de arriba y abajo (el contenido de la imagen va de la fila 80 a la 471 de 600) */
+.pie .portada { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; object-position: 50% 26%;
   border-radius: 18px; border: 1px solid var(--borde); background: #15131d; }
-.pie .aviso-final { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 8px 12px; border-radius: 10px;
-  color: var(--tinta-2); background: var(--capa); border: 1px solid var(--borde); }
-.pie .aviso-final::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--oro); box-shadow: 0 0 10px rgba(233, 201, 139, .5); }
 
 /* ---------------------------------------------------------------- piezas comunes */
 .vista { animation: entrar var(--t-media) both; }
@@ -148,7 +148,6 @@ h1 { grid-area: h1; margin-top: 10px; font-size: 28px; line-height: 1.12; font-w
   white-space: nowrap; color: var(--tinta-2); background: var(--capa-2); border: 1px solid var(--borde); }
 .rs.pos { color: var(--verde); background: rgba(143, 211, 166, .07); border-color: rgba(143, 211, 166, .3); }
 .rs.neg { color: var(--coral); background: rgba(233, 150, 122, .07); border-color: rgba(233, 150, 122, .3); }
-.picks-dia > .nota { margin: 12px 2px 0; }
 
 /* ---------------------------------------------------------------- picks del día: boletos con sus unidades */
 .tickets { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -512,6 +511,7 @@ section .plegable > summary { font-size: 11px; color: var(--tinta-2); }
   .marcador-g { font-size: 44px; }
   .mini-box { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .mc-marcador { font-size: 56px; }
+  .pie .portada { aspect-ratio: 3 / 1; }
 }
 @media (min-width: 1040px) {
   .dia-top { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 22px; }
