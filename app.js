@@ -270,6 +270,26 @@
       <button class="boton ac-boton" id="ac-boton" disabled>Activar</button></div>
       <p class="nota" id="ac-ayuda" hidden></p></section>`;
   }
+  // Una vez al día revisa con el mini servidor que este celular siga dado de alta. Si el servicio de avisos de Google o
+  // de Apple lo dio de baja (la nube lo marca al mandar), sin esto la página seguiría diciendo "Activas" y no llegaría
+  // nada: aquí se apaga y se pide volver a activarlas (un toque). Si nunca se guardó, el servidor lo guarda.
+  async function revisarAlta(pintar) {
+    const hoy = hoyCDMX();
+    let visto = null;
+    try { visto = localStorage.getItem("simuhoop-avisos-revisado"); } catch (e) { /* sin almacenamiento: revisa cada vez */ }
+    if (visto === hoy || Notification.permission !== "granted") return;
+    const r = await registroSW();
+    const sub = await r.pushManager.getSubscription();
+    if (!sub) return;
+    const res = await fetch(API_AVISOS, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON(), revisar: true }) });
+    if (!res.ok) return;
+    const j = await res.json();
+    try { localStorage.setItem("simuhoop-avisos-revisado", hoy); } catch (e) { /* nada */ }
+    if (j.estado === "baja") {
+      await sub.unsubscribe().catch(() => {});
+      pintar("inactivo", "Se apagaron solas en este celular. Toca Activar para volver a recibirlas.");
+    }
+  }
   async function conectarAvisos() {
     const btn = document.getElementById("ac-boton");
     if (!btn) return;
@@ -285,9 +305,11 @@
       ayuda.innerHTML = e === "ios" ? "En Safari toca <b>Compartir</b> → <b>Agregar a inicio</b>, abre SimuHoop desde ese ícono y vuelve a tocar <b>Activar</b> (iOS 16.4 o más reciente)."
         : e === "bloqueado" ? "Permítelas en los ajustes del navegador (candado junto a la dirección → Notificaciones → Permitir) y vuelve a intentarlo." : "";
     };
-    pintar(await estadoAvisos());
+    const estado = await estadoAvisos();
+    pintar(estado);
     // trae la versión más nueva del service worker (el que dibuja los avisos) cada vez que se abre la página
     if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration("./").then((r) => r && r.update()).catch(() => {});
+    if (estado === "activo") revisarAlta(pintar).catch(() => {});
     btn.onclick = async () => {
       btn.disabled = true;
       try {
